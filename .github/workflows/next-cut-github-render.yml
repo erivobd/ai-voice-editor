@@ -1,0 +1,114 @@
+name: Next Cut GitHub ZIP Render
+
+on:
+  push:
+    paths:
+      - ".nextcut/jobs/**/job.json"
+
+permissions:
+  contents: write
+
+concurrency:
+  group: next-cut-job-${{ github.sha }}
+  cancel-in-progress: false
+
+jobs:
+  render:
+    name: Validate and render submitted ZIP
+    runs-on: ubuntu-latest
+    timeout-minutes: 180
+    steps:
+      - name: Checkout submitted project
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ github.sha }}
+          fetch-depth: 1
+
+      - name: Find submitted job
+        id: job
+        shell: bash
+        run: |
+          FILE="$(git diff-tree --no-commit-id --name-only -r "$GITHUB_SHA" | grep -E '^\.nextcut/jobs/[^/]+/job\.json$' | head -n 1)"
+          if [ -z "$FILE" ]; then echo "::error::Job manifest not found in triggering commit"; exit 1; fi
+          DIR="$(dirname "$FILE")"
+          echo "dir=$DIR" >> "$GITHUB_OUTPUT"
+          echo "manifest=$FILE" >> "$GITHUB_OUTPUT"
+
+      - name: Reassemble ZIP from repository chunks
+        env:
+          JOB_DIR: ${{ steps.job.outputs.dir }}
+          MANIFEST: ${{ steps.job.outputs.manifest }}
+        run: |
+          python3 - <<'PY'
+          import hashlib, json, os, pathlib
+          d = pathlib.Path(os.environ["JOB_DIR"])
+          m = json.loads(pathlib.Path(os.environ["MANIFEST"]).read_text())
+          count = int(m["chunkCount"])
+          if count < 1 or count > 30:
+              raise SystemExit("Chunk count must be 1..30")
+          out = pathlib.Path("/tmp/next-cut-project.zip")
+          h = hashlib.sha256()
+          total = 0
+          with out.open("wb") as w:
+              for i in range(count):
+                  p = d / f"chunk-{i:03d}.part"
+                  if not p.is_file():
+                      raise SystemExit(f"Missing ZIP chunk {i}")
+                  b = p.read_bytes()
+                  total += len(b)
+                  if total > 500 * 1024 * 1024:
+                      raise SystemExit("ZIP exceeds 500 MB")
+                  h.update(b); w.write(b)
+          if h.hexdigest() != m["sha256"]:
+              raise SystemExit("ZIP SHA-256 mismatch")
+          print(f"Reassembled {total} bytes; SHA-256 verified")
+          PY
+
+      - name: Validate and safely extract ZIP
+        run: python3 scripts/validate_remotion_zip.py /tmp/next-cut-project.zip /tmp/next-cut-project
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+
+      - name: Install Remotion project dependencies
+        run: |
+          PROJECT_ROOT="$(python3 -c 'import json;print(json.load(open("/tmp/nextcut-project-info"))["projectRoot"])')"
+          cd "$PROJECT_ROOT"
+          if [ -f package-lock.json ]; then npm ci --no-audit --no-fund; else npm install --no-audit --no-fund; fi
+
+      - name: Render MP4
+        run: |
+          PROJECT_ROOT="$(python3 -c 'import json;print(json.load(open("/tmp/nextcut-project-info"))["projectRoot"])')"
+          ENTRY="$(python3 -c 'import json;print(json.load(open("/tmp/nextcut-project-info"))["entryPoint"])')"
+          COMP="$(python3 -c 'import json;print(json.load(open("/tmp/nextcut-project-info"))["compositionId"])')"
+          OUT="$(python3 -c 'import json;print(json.load(open("/tmp/nextcut-project-info"))["output"])')"
+          cd "$PROJECT_ROOT"
+          npx remotion render "$ENTRY" "$COMP" "$GITHUB_WORKSPACE/$OUT" --codec h264
+          test -s "$GITHUB_WORKSPACE/$OUT"
+
+      - name: Upload rendered MP4 artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: next-cut-mp4-${{ github.run_number }}
+          path: "*.mp4"
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 7
+
+      - name: Remove uploaded source ZIP chunks from repository
+        if: always()
+        env:
+          JOB_DIR: ${{ steps.job.outputs.dir }}
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if [ -n "$JOB_DIR" ] && [ -d "$JOB_DIR" ]; then
+            git config user.name "github-actions[bot]"
+            git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+            git rm -r --ignore-unmatch "$JOB_DIR"
+            if ! git diff --cached --quiet; then
+              git commit -m "chore(next-cut): clean submitted source job"
+              git push
+            fi
+          fi
