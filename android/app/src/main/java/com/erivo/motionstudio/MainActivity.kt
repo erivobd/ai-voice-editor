@@ -4,9 +4,16 @@ import android.content.Context
 import android.net.Uri
 import android.os.Bundle
 import androidx.activity.ComponentActivity
+import androidx.activity.enableEdgeToEdge
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.animateContentSize
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.togetherWith
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.shape.CircleShape
@@ -14,7 +21,9 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.*
 import androidx.compose.material3.*
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.runtime.*
+import androidx.compose.ui.draw.scale
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -39,6 +48,7 @@ private val Blue = Color(0xFF245BDB)
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        enableEdgeToEdge()
         setContent { NextCutApp(applicationContext) }
     }
 }
@@ -71,8 +81,8 @@ private fun NextCutApp(context: Context) {
             bottomBar = {
                 NavigationBar(
                     containerColor = MaterialTheme.colorScheme.surface,
-                    modifier = Modifier.padding(horizontal = 18.dp, vertical = 10.dp).height(76.dp).clip(CircleShape),
-                    windowInsets = WindowInsets(0)
+                    modifier = Modifier.padding(horizontal = 18.dp, vertical = 8.dp).height(76.dp).clip(CircleShape),
+                    windowInsets = WindowInsets.navigationBars
                 ) {
                     val items = listOf(
                         Triple(Icons.Rounded.Home, if (english) "Home" else "হোম", 0),
@@ -95,7 +105,13 @@ private fun NextCutApp(context: Context) {
                 }
             }
         ) { padding ->
-            when (page) {
+            AnimatedContent(
+                targetState = page,
+                modifier = Modifier.fillMaxSize().padding(padding),
+                transitionSpec = { fadeIn(tween(260)) togetherWith fadeOut(tween(180)) },
+                label = "pageTransition"
+            ) { targetPage ->
+            when (targetPage) {
                 0 -> HomePage(
                     english, zipName, validation, validating,
                     onPick = { picker.launch(arrayOf("application/zip", "application/x-zip-compressed", "application/octet-stream")) },
@@ -115,6 +131,7 @@ private fun NextCutApp(context: Context) {
                     onLanguage = { value -> scope.launch { context.settingsStore.edit { it[KEY_ENGLISH] = value } } },
                     onTheme = { value -> scope.launch { context.settingsStore.edit { it[KEY_DARK] = value } } }
                 )
+            }
             }
         }
     }
@@ -194,7 +211,7 @@ private fun HomePage(
             }
         }
         item {
-            Card(shape = RoundedCornerShape(28.dp), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)) {
+            Card(modifier = Modifier.animateContentSize(tween(280)), shape = RoundedCornerShape(28.dp), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)) {
                 Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Icon(Icons.Rounded.FolderZip, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(28.dp), contentDescription = null)
@@ -206,7 +223,8 @@ private fun HomePage(
                         Spacer(Modifier.width(8.dp))
                         Text(if (english) "Choose ZIP file" else "ZIP ফাইল নির্বাচন")
                     }
-                    if (zipName != null) {
+                    androidx.compose.animation.AnimatedVisibility(visible = zipName != null, enter = fadeIn(tween(220)) + androidx.compose.animation.expandVertically(tween(240)), exit = fadeOut(tween(140))) {
+            if (zipName != null) {
                         Surface(color = MaterialTheme.colorScheme.secondaryContainer, shape = RoundedCornerShape(16.dp)) {
                             Row(Modifier.fillMaxWidth().padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
                                 Icon(Icons.Rounded.CheckCircle, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
@@ -222,6 +240,7 @@ private fun HomePage(
                     }
                     if (validation != null) {
                         Text(validation, color = if (validation.startsWith("ZIP পরীক্ষা সফল")) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
+                    }
                     }
                     Button(onClick = {}, enabled = false, modifier = Modifier.fillMaxWidth().height(52.dp), shape = CircleShape) {
                         Icon(Icons.Rounded.RocketLaunch, contentDescription = null)
