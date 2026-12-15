@@ -186,7 +186,7 @@ private fun GlassBottomBar(page: Int, dark: Boolean, english: Boolean, onSelect:
         )
         items.forEach { (icon, label, index) ->
             val selected = page == index
-            val scale by animateFloatAsState(if (selected) 1.06f else 1f, spring(stiffness = Spring.Low), label = "navScale")
+            val scale by animateFloatAsState(if (selected) 1.06f else 1f, spring(stiffness = Spring.StiffnessLow), label = "navScale")
             Row(
                 Modifier.weight(1f).clip(CircleShape)
                     .background(if (selected) Color(0x332F69E8) else Color.Transparent)
