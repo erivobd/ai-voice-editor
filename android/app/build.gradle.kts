@@ -12,12 +12,22 @@ android {
         applicationId = "com.erivo.motionstudio"
         minSdk = 26
         targetSdk = 35
-        versionCode = 1
-        versionName = "1.0.0"
+        versionCode = 2
+        versionName = "1.0.1"
+    }
+
+    signingConfigs {
+        create("release") {
+            storeFile = file("upload-key.jks")
+            storePassword = System.getenv("NEXTCUT_STORE_PASSWORD") ?: ""
+            keyAlias = System.getenv("NEXTCUT_KEY_ALIAS") ?: ""
+            keyPassword = System.getenv("NEXTCUT_KEY_PASSWORD") ?: ""
+        }
     }
 
     buildTypes {
         release {
+            signingConfig = signingConfigs.getByName("release")
             isMinifyEnabled = true
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
         }
