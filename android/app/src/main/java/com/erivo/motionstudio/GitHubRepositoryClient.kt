@@ -43,7 +43,7 @@ object GitHubRepositoryClient {
             .put(payload.toString().toRequestBody(jsonType)).build()
         http.newCall(req).execute().use { response ->
             val body = response.body?.string().orEmpty()
-            if (!response.isSuccessful) error("GitHub upload failed (\${response.code}): \${errorMessage(body)}")
+            if (!response.isSuccessful) error("GitHub upload failed (${response.code}): ${errorMessage(body)}")
             return JSONObject(body)
         }
     }
@@ -74,7 +74,7 @@ object GitHubRepositoryClient {
                 digest.update(bytes)
                 totalBytes += used
                 val filename = "chunk-%03d.part".format(chunkCount)
-                putFile(token, ".nextcut/jobs/$jobId/$filename", bytes, "Next Cut: upload project chunk \${chunkCount + 1}")
+                putFile(token, ".nextcut/jobs/$jobId/$filename", bytes, "Next Cut: upload project chunk ${chunkCount + 1}")
                 chunkCount++
                 onProgress(chunkCount, -1)
                 if (used < buffer.size) break
@@ -101,7 +101,7 @@ object GitHubRepositoryClient {
                 val req = request("$API/repos/$OWNER/$REPO/actions/runs?event=push&branch=main&per_page=30", token).get().build()
                 http.newCall(req).execute().use { response ->
                     val body = response.body?.string().orEmpty()
-                    if (!response.isSuccessful) error("Could not check GitHub render status (\${response.code}).")
+                    if (!response.isSuccessful) error("Could not check GitHub render status (${response.code}).")
                     val runs = JSONObject(body).optJSONArray("workflow_runs")
                     if (runs != null) for (i in 0 until runs.length()) {
                         val item = runs.getJSONObject(i)
@@ -120,7 +120,7 @@ object GitHubRepositoryClient {
                 val req = request("$API/repos/$OWNER/$REPO/actions/runs/$id", token).get().build()
                 http.newCall(req).execute().use { response ->
                     val body = response.body?.string().orEmpty()
-                    if (!response.isSuccessful) error("Could not read render status (\${response.code}).")
+                    if (!response.isSuccessful) error("Could not read render status (${response.code}).")
                     val result = JSONObject(body)
                     val status = result.optString("status")
                     val conclusion = result.optString("conclusion")
@@ -142,20 +142,20 @@ object GitHubRepositoryClient {
 
     suspend fun downloadRenderedMp4(context: Context, token: String, run: NextCutRenderRun): File =
         withContext(Dispatchers.IO) {
-            val req = request("$API/repos/$OWNER/$REPO/actions/runs/\${run.id}/artifacts", token).get().build()
+            val req = request("$API/repos/$OWNER/$REPO/actions/runs/${run.id}/artifacts", token).get().build()
             val artifact = http.newCall(req).execute().use { response ->
                 val body = response.body?.string().orEmpty()
-                if (!response.isSuccessful) error("Could not find render artifact (\${response.code}).")
+                if (!response.isSuccessful) error("Could not find render artifact (${response.code}).")
                 val items = JSONObject(body).optJSONArray("artifacts") ?: error("No render artifact found.")
                 (0 until items.length()).map { items.getJSONObject(it) }
-                    .firstOrNull { it.optString("name") == "next-cut-mp4-\${run.number}" && !it.optBoolean("expired") }
+                    .firstOrNull { it.optString("name") == "next-cut-mp4-${run.number}" && !it.optBoolean("expired") }
                     ?: error("Rendered MP4 artifact is missing or expired.")
             }
             val archiveUrl = artifact.getString("archive_download_url")
-            val zipFile = File(context.cacheDir, "nextcut-render-\${run.number}.zip")
+            val zipFile = File(context.cacheDir, "nextcut-render-${run.number}.zip")
             val download = request(archiveUrl, token).get().build()
             http.newCall(download).execute().use { response ->
-                if (!response.isSuccessful) error("MP4 download failed (\${response.code}).")
+                if (!response.isSuccessful) error("MP4 download failed (${response.code}).")
                 response.body?.byteStream()?.use { source ->
                     zipFile.outputStream().use { target -> source.copyTo(target) }
                 } ?: error("Empty artifact download.")
@@ -167,7 +167,7 @@ object GitHubRepositoryClient {
                 var entry = zip.nextEntry
                 while (entry != null) {
                     if (!entry.isDirectory && entry.name.substringAfterLast('/').endsWith(".mp4", true)) {
-                        val candidate = File(outputDir, "NextCut-\${System.currentTimeMillis()}.mp4")
+                        val candidate = File(outputDir, "NextCut-${System.currentTimeMillis()}.mp4")
                         candidate.outputStream().use { target -> zip.copyTo(target) }
                         if (candidate.length() > 0) output = candidate else candidate.delete()
                     }
