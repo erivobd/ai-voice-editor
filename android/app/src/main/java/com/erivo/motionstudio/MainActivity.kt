@@ -332,9 +332,9 @@ private fun validateZip(context: Context, uri: Uri): String {
                 count++
                 if (count > 15000) return "ZIP-এ অতিরিক্ত ফাইল রয়েছে (১৫,০০০-এর বেশি)।"
 
-                val path = entry.name.replace('\\\\', '/')
+                val path = entry.name.replace('\\', '/')
                 val segments = path.split('/').filter { it.isNotEmpty() }
-                if (path.startsWith("/") || path.startsWith("\\\\") ||
+                if (path.startsWith("/") || path.startsWith("\\") ||
                     segments.any { it == ".." } || segments.any { it.contains(':') }) {
                     return "নিরাপত্তার কারণে ZIP বাতিল: অবৈধ ফাইল Path পাওয়া গেছে।"
                 }
@@ -380,13 +380,13 @@ private fun validateZip(context: Context, uri: Uri): String {
             if (entryPoint.isBlank() || compositionId.isBlank()) {
                 return "Project config-এ entryPoint এবং compositionId দিতে হবে।"
             }
-            val safeEntry = entryPoint.replace('\\\\', '/')
+            val safeEntry = entryPoint.replace('\\', '/')
             if (safeEntry.startsWith("/") || safeEntry.split('/').any { it == ".." } ||
                 root + safeEntry !in names) {
                 return "Project config-এর entryPoint ফাইলটি ZIP-এর মধ্যে পাওয়া যায়নি।"
             }
             if (!outputName.endsWith(".mp4", ignoreCase = true) ||
-                outputName.contains('/') || outputName.contains('\\\\') || outputName == "." || outputName == "..") {
+                outputName.contains('/') || outputName.contains('\\') || outputName == "." || outputName == "..") {
                 return "Output filename অবশ্যই একটি সাধারণ MP4 ফাইলের নাম হতে হবে।"
             }
 
