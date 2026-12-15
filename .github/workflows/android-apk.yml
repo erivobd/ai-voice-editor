@@ -44,9 +44,7 @@ jobs:
       - name: Build signed release APK
         if: steps.signing.outputs.available == 'true'
         env:
-          NEXTCUT_STORE_PASSWORD: ${{ secrets.NEXTCUT_STORE_PASSWORD }}
-          NEXTCUT_KEY_ALIAS: ${{ secrets.NEXTCUT_KEY_ALIAS }}
-          NEXTCUT_KEY_PASSWORD: ${{ secrets.NEXTCUT_KEY_PASSWORD }}
+          NEXTCUT_SIGNING_PASSWORD: ${{ secrets.NEXTCUT_SIGNING_PASSWORD }}
         run: gradle --no-daemon :android:app:assembleRelease
       - name: Upload debug APK (testing only)
         uses: actions/upload-artifact@v4
