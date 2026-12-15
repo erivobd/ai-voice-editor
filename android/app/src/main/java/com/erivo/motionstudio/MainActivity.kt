@@ -13,6 +13,9 @@ import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsPressedAsState
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
@@ -62,7 +65,7 @@ private fun NextCutApp(context: Context) {
     var zipName by remember { mutableStateOf<String?>(null) }
     var validation by remember { mutableStateOf<String?>(null) }
     var validating by remember { mutableStateOf(false) }
-    val dark = prefs?.get(KEY_DARK) ?: false
+    val dark = prefs?.get(KEY_DARK) ?: true
     val english = prefs?.get(KEY_ENGLISH) ?: false
 
     val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
@@ -78,6 +81,7 @@ private fun NextCutApp(context: Context) {
     MaterialTheme(colorScheme = colors) {
         Scaffold(
             containerColor = MaterialTheme.colorScheme.background,
+            contentWindowInsets = WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal),
             bottomBar = {
                 NavigationBar(
                     containerColor = MaterialTheme.colorScheme.surface,
@@ -93,7 +97,10 @@ private fun NextCutApp(context: Context) {
                         NavigationBarItem(
                             selected = page == index,
                             onClick = { page = index },
-                            icon = { Icon(icon, contentDescription = label) },
+                            icon = {
+                                val selectedScale by animateFloatAsState(if (page == index) 1.12f else 1f, tween(220), label = "navScale")
+                                Icon(icon, contentDescription = label, modifier = Modifier.scale(selectedScale))
+                            },
                             label = { Text(label, fontSize = 11.sp, maxLines = 1) },
                             alwaysShowLabel = true,
                             colors = NavigationBarItemDefaults.colors(
@@ -218,7 +225,7 @@ private fun HomePage(
                         Spacer(Modifier.width(10.dp))
                         Text(if (english) "Project ZIP" else "প্রজেক্ট ZIP", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
                     }
-                    OutlinedButton(onClick = onPick, modifier = Modifier.fillMaxWidth(), shape = CircleShape) {
+                    MotionOutlinedButton(onClick = onPick, modifier = Modifier.fillMaxWidth()) {
                         Icon(Icons.Rounded.UploadFile, contentDescription = null)
                         Spacer(Modifier.width(8.dp))
                         Text(if (english) "Choose ZIP file" else "ZIP ফাইল নির্বাচন")
@@ -232,7 +239,7 @@ private fun HomePage(
                                 Text(zipName, modifier = Modifier.weight(1f), maxLines = 1)
                             }
                         }
-                        OutlinedButton(onClick = onValidate, enabled = !validating, modifier = Modifier.fillMaxWidth(), shape = CircleShape) {
+                        MotionOutlinedButton(onClick = onValidate, enabled = !validating, modifier = Modifier.fillMaxWidth()) {
                             if (validating) CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp) else Icon(Icons.Rounded.FactCheck, null)
                             Spacer(Modifier.width(8.dp))
                             Text(if (english) "Validate ZIP" else "ZIP যাচাই করো")
@@ -264,6 +271,26 @@ private fun HomePage(
             }
         }
     }
+}
+
+@Composable
+private fun MotionOutlinedButton(
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    enabled: Boolean = true,
+    content: @Composable RowScope.() -> Unit
+) {
+    val interaction = remember { MutableInteractionSource() }
+    val pressed by interaction.collectIsPressedAsState()
+    val scale by animateFloatAsState(if (pressed) 0.975f else 1f, tween(130), label = "buttonPress")
+    OutlinedButton(
+        onClick = onClick,
+        enabled = enabled,
+        modifier = modifier.scale(scale).heightIn(min = 52.dp),
+        shape = CircleShape,
+        interactionSource = interaction,
+        content = content
+    )
 }
 
 @Composable
