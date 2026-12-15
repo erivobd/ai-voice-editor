@@ -148,8 +148,13 @@ private fun NextCutApp(context: Context, onDownloadUpdate: (AppReleaseUpdate) ->
             updateInfo = AppUpdater.checkLatest(context)
             if (updateInfo != null) updateDialog = true
             else if (showUpToDate) updateError = if (english) "You're using the latest version." else "তুমি সর্বশেষ ভার্সন ব্যবহার করছো।"
-        } catch (_: Exception) {
-            if (showUpToDate) updateError = if (english) "Could not check for updates. Check your internet connection." else "আপডেট চেক করা যায়নি। ইন্টারনেট সংযোগ পরীক্ষা করো।"
+        } catch (e: Exception) {
+            val detail = e.message?.take(180).orEmpty()
+            if (showUpToDate) updateError = if (english) {
+                "Could not check for updates. $detail"
+            } else {
+                "আপডেট চেক করা যায়নি। কারণ: ${detail.ifBlank { "অজানা নেটওয়ার্ক সমস্যা" }}"
+            }
         } finally { checkingUpdate = false }
     }
 
