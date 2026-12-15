@@ -12,8 +12,8 @@ android {
         applicationId = "com.erivo.motionstudio"
         minSdk = 26
         targetSdk = 35
-        versionCode = 2
-        versionName = "1.0.1"
+        versionCode = (System.getenv("NEXTCUT_VERSION_CODE") ?: "2").toInt()
+        versionName = System.getenv("NEXTCUT_VERSION_NAME") ?: "1.0.1"
     }
 
     signingConfigs {
@@ -56,4 +56,3 @@ dependencies {
     implementation("com.squareup.okhttp3:okhttp:4.12.0")
     debugImplementation("androidx.compose.ui:ui-tooling")
 }
-
