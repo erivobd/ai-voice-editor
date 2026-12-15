@@ -109,7 +109,10 @@ jobs:
           const token = process.env.GH_TOKEN;
           const progressPath = `.nextcut/jobs/${process.env.JOB_ID}/progress.json`;
           let publishQueue = Promise.resolve();
+          let lastPublishedPercent = -1;
           function enqueuePublish(percent, phase, message, extra = {}) {
+            if (percent <= lastPublishedPercent) return publishQueue;
+            lastPublishedPercent = percent;
             publishQueue = publishQueue.then(() => publish(percent, phase, message, extra));
             return publishQueue;
           }
