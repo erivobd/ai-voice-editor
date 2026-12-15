@@ -74,7 +74,7 @@ object AppUpdater {
                     val tag = finalPath.substringAfterLast("/tag/", "")
                         .ifBlank { throw IllegalStateException("Could not detect latest release tag") }
                     val version = tag.removePrefix("v").removePrefix("V")
-                    if (!version.matches(Regex("""[0-9]+(?:\\.[0-9]+){1,4}"""))) {
+                    if (!version.matches(Regex("""[0-9]+(?:\.[0-9]+){1,4}"""))) {
                         throw IllegalStateException("Invalid release version tag: $tag")
                     }
                     val release = AppReleaseUpdate(
