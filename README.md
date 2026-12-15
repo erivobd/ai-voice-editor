@@ -1,45 +1,35 @@
 # ERIVO Motion Studio
 
-Gemini-powered automatic documentary production studio. This repository replaces the previous AI Voice Editor application. The old commits remain available in Git history, but the current main branch is a clean new project.
+Mobile-first, API-free Gemini App workflow for documentary project preparation.
 
-## Workflow
-1. Enter a documentary topic and production settings.
-2. Gemini researches and drafts Bengali narration.
-3. Gemini TTS generates narration audio.
-4. Gemini image generation creates scene visuals.
-5. Audio-aligned SRT subtitles are generated and validated.
-6. Scene planner creates a Remotion-compatible scene plan and code.
-7. Validator checks assets and timing references.
-8. Exporter packages a ZIP for the separate Remotion Render App.
+## How it works
+1. Enter a topic and project settings.
+2. Choose a master task or an individual production stage.
+3. Copy the generated instruction and open Gemini.
+4. In Gemini, use **Task** if your account has access. Otherwise paste it into a normal Gemini chat.
+5. Download the files Gemini actually creates.
+6. Import those files into ERIVO and export a ZIP.
+7. Open that ZIP in your separate Remotion Render App.
 
-## Architecture
-- `src/`: React + Vite mobile-first studio UI.
-- `server/`: Express API; Gemini credentials stay server-side.
-- `server/engines/`: script, voice, image, subtitle, scene and export engines.
-- `server/pipeline/`: orchestration, persistence, retries and validation.
-- `prompts/`: versioned Gemini prompt templates.
-- `schemas/`: strict project, scene and export contracts.
-- `remotion-contract/`: handoff contract for the external renderer.
+## Important regional limitation
+Google's current help page says Gemini Tasks without a paid AI subscription are available only in Australia, Canada, India, Japan, South Korea and the US. In other supported countries, including Bangladesh, Google AI Pro or Ultra is required. ERIVO therefore does not claim to activate Tasks or bypass Google's account/region checks. The ordinary Gemini chat handoff is the fallback.
 
-## Requirements
-Node.js 20+, Gemini API key, and FFmpeg for audio inspection/normalization.
+## No API
+- No Gemini API key, SDK, API endpoint, or paid API call is used.
+- ERIVO cannot read Gemini's private task state or trigger internal Gemini app actions. You copy prompts, use Gemini, then manually import downloaded files.
+- Image/audio generation and ZIP export depend on the features exposed by your Gemini account. The prompts explicitly ask Gemini to report unavailable outputs instead of fabricating them.
+
+## ZIP export
+The browser creates a ZIP from imported files and adds an import manifest. The exact importer contract of the separate Remotion Render App has not yet been verified, so this ZIP is a structured handoff package, not a guarantee of direct compatibility. Do not treat an imported draft SRT as audio-synchronized. Final SRT timing must be based on the actual audio.
 
 ## Development
+Node.js 20+:
 ```bash
 npm install
-cp .env.example .env
 npm run dev
 ```
-
-Set `GEMINI_API_KEY` in the server environment. Never expose API keys in browser code or exported ZIPs.
-
-## Rules
-- Auto mode is the default, but every pipeline stage is checkpointed and resumable.
-- Voice audio is authoritative for subtitle timing. Never fabricate precise SRT timestamps from script text alone.
-- Failed images retry individually.
-- Model IDs are configurable because availability and quotas change.
-- Export must match the external Render App's actual importer/schema. Do not guess compatibility.
-- This repository does not render MP4; the external Remotion Render App does.
-
-## Status
-Foundation scaffold. Generation engines, persistent job storage, audio alignment and ZIP export are next.
+Production:
+```bash
+npm run build
+npm start
+```
