@@ -61,9 +61,10 @@ fun RenderCompleteScreen(
         reveal = true
     }
 
-    val player = remember(previewUri) {
+    val context = androidx.compose.ui.platform.LocalContext.current
+    val player = remember(previewUri, context) {
         previewUri?.let {
-            ExoPlayer.Builder(androidx.compose.ui.platform.LocalContext.current).build().apply {
+            ExoPlayer.Builder(context).build().apply {
                 setMediaItem(MediaItem.fromUri(it))
                 prepare()
                 playWhenReady = false
