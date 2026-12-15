@@ -1,8 +1,15 @@
 package com.erivo.motionstudio
 
+import android.app.DownloadManager
+import android.content.BroadcastReceiver
 import android.content.Context
+import android.content.Intent
+import android.content.IntentFilter
 import android.net.Uri
+import android.os.Build
 import android.os.Bundle
+import android.provider.Settings
+import android.widget.Toast
 import androidx.activity.ComponentActivity
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -62,15 +69,53 @@ private val Mint = Color(0xFF55E0B5)
 private val Night = Color(0xFF080B13)
 
 class MainActivity : ComponentActivity() {
+    private var activeDownloadId = -1L
+    private val downloadReceiver = object : BroadcastReceiver() {
+        override fun onReceive(context: Context?, intent: Intent?) {
+            val completedId = intent?.getLongExtra(DownloadManager.EXTRA_DOWNLOAD_ID, -1L) ?: -1L
+            if (completedId != activeDownloadId) return
+            val manager = getSystemService(Context.DOWNLOAD_SERVICE) as DownloadManager
+            val uri = manager.getUriForDownloadedFile(completedId)
+            if (uri == null) {
+                Toast.makeText(this@MainActivity, "Update download failed. Please try again.", Toast.LENGTH_LONG).show()
+                return
+            }
+            val installIntent = Intent(Intent.ACTION_VIEW).apply {
+                setDataAndType(uri, "application/vnd.android.package-archive")
+                addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_ACTIVITY_NEW_TASK)
+            }
+            try { startActivity(installIntent) }
+            catch (_: Exception) { Toast.makeText(this@MainActivity, "Could not open APK installer.", Toast.LENGTH_LONG).show() }
+        }
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        val filter = IntentFilter(DownloadManager.ACTION_DOWNLOAD_COMPLETE)
+        if (Build.VERSION.SDK_INT >= 33) registerReceiver(downloadReceiver, filter, Context.RECEIVER_NOT_EXPORTED)
+        else registerReceiver(downloadReceiver, filter)
         enableEdgeToEdge()
-        setContent { NextCutApp(applicationContext) }
+        setContent {
+            NextCutApp(applicationContext) { update ->
+                if (!packageManager.canRequestPackageInstalls()) {
+                    Toast.makeText(this, "Allow Next Cut to install unknown apps, then tap Update Now again.", Toast.LENGTH_LONG).show()
+                    startActivity(Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, Uri.parse("package:$packageName")))
+                } else {
+                    activeDownloadId = AppUpdater.enqueueDownload(this, update)
+                    Toast.makeText(this, "Downloading Next Cut update…", Toast.LENGTH_LONG).show()
+                }
+            }
+        }
+    }
+
+    override fun onDestroy() {
+        try { unregisterReceiver(downloadReceiver) } catch (_: Exception) {}
+        super.onDestroy()
     }
 }
 
 @Composable
-private fun NextCutApp(context: Context) {
+private fun NextCutApp(context: Context, onDownloadUpdate: (AppReleaseUpdate) -> Unit) {
     val scope = rememberCoroutineScope()
     val prefs by context.settingsStore.data.collectAsState(initial = null)
     var page by remember { mutableIntStateOf(0) }
@@ -78,8 +123,26 @@ private fun NextCutApp(context: Context) {
     var zipName by remember { mutableStateOf<String?>(null) }
     var validation by remember { mutableStateOf<String?>(null) }
     var validating by remember { mutableStateOf(false) }
+    var updateInfo by remember { mutableStateOf<AppReleaseUpdate?>(null) }
+    var updateDialog by remember { mutableStateOf(false) }
+    var checkingUpdate by remember { mutableStateOf(false) }
+    var updateError by remember { mutableStateOf<String?>(null) }
     val dark = prefs?.get(KEY_DARK) ?: true
     val english = prefs?.get(KEY_ENGLISH) ?: false
+
+    suspend fun checkForUpdates(showUpToDate: Boolean) {
+        checkingUpdate = true
+        updateError = null
+        try {
+            updateInfo = AppUpdater.checkLatest(context)
+            if (updateInfo != null) updateDialog = true
+            else if (showUpToDate) updateError = if (english) "You're using the latest version." else "তুমি সর্বশেষ ভার্সন ব্যবহার করছো।"
+        } catch (_: Exception) {
+            if (showUpToDate) updateError = if (english) "Could not check for updates. Check your internet connection." else "আপডেট চেক করা যায়নি। ইন্টারনেট সংযোগ পরীক্ষা করো।"
+        } finally { checkingUpdate = false }
+    }
+
+    LaunchedEffect(Unit) { checkForUpdates(showUpToDate = false) }
 
     val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         if (uri != null) {
@@ -131,12 +194,33 @@ private fun NextCutApp(context: Context) {
                         )
                         1 -> ProjectsPage(english, dark, zipName, validation)
                         else -> SettingsPage(
-                            english, dark,
+                            english, dark, checkingUpdate, updateError,
+                            onCheckUpdates = { scope.launch { checkForUpdates(showUpToDate = true) } },
                             onLanguage = { value -> scope.launch { context.settingsStore.edit { it[KEY_ENGLISH] = value } } },
                             onTheme = { value -> scope.launch { context.settingsStore.edit { it[KEY_DARK] = value } } }
                         )
                     }
                 }
+            }
+            if (updateDialog && updateInfo != null) {
+                AlertDialog(
+                    onDismissRequest = { updateDialog = false },
+                    title = { Text(if (english) "Update available" else "নতুন আপডেট এসেছে!") },
+                    text = {
+                        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Text("${updateInfo?.title}  ·  v${updateInfo?.versionName}", fontWeight = FontWeight.Bold)
+                            Text(updateInfo?.notes.orEmpty(), maxLines = 8, overflow = TextOverflow.Ellipsis)
+                        }
+                    },
+                    confirmButton = {
+                        TextButton(onClick = { updateDialog = false; updateInfo?.let(onDownloadUpdate) }) {
+                            Text(if (english) "Update now" else "এখনই আপডেট")
+                        }
+                    },
+                    dismissButton = {
+                        TextButton(onClick = { updateDialog = false }) { Text(if (english) "Later" else "পরে") }
+                    }
+                )
             }
         }
     }
@@ -436,7 +520,10 @@ private fun ProjectsPage(english: Boolean, dark: Boolean, zipName: String?, vali
 }
 
 @Composable
-private fun SettingsPage(english: Boolean, dark: Boolean, onLanguage: (Boolean) -> Unit, onTheme: (Boolean) -> Unit) {
+private fun SettingsPage(
+    english: Boolean, dark: Boolean, checkingUpdate: Boolean, updateMessage: String?,
+    onCheckUpdates: () -> Unit, onLanguage: (Boolean) -> Unit, onTheme: (Boolean) -> Unit
+) {
     LazyColumn(Modifier.fillMaxSize().padding(horizontal = 20.dp), contentPadding = PaddingValues(top = 28.dp, bottom = 24.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
         item {
             Text(if (english) "Settings" else "সেটিংস", fontSize = 29.sp, fontWeight = FontWeight.Bold)
@@ -481,6 +568,19 @@ private fun SettingsPage(english: Boolean, dark: Boolean, onLanguage: (Boolean) 
                 }
                 Spacer(Modifier.height(13.dp))
                 Text(if (english) "Designed for creators. Built to keep your workflow simple." else "ক্রিয়েটরদের জন্য তৈরি, কাজের অভিজ্ঞতা সহজ রাখার জন্য ডিজাইন করা।", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 11.sp, lineHeight = 16.sp)
+                Spacer(Modifier.height(14.dp))
+                OutlinedButton(
+                    onClick = onCheckUpdates, enabled = !checkingUpdate,
+                    modifier = Modifier.fillMaxWidth().height(48.dp), shape = RoundedCornerShape(15.dp)
+                ) {
+                    if (checkingUpdate) CircularProgressIndicator(Modifier.size(17.dp), strokeWidth = 2.dp)
+                    else Icon(Icons.Rounded.SystemUpdate, null)
+                    Spacer(Modifier.width(8.dp))
+                    Text(if (checkingUpdate) (if (english) "Checking…" else "চেক করা হচ্ছে…") else (if (english) "Check for updates" else "আপডেট চেক করো"))
+                }
+                AnimatedVisibility(updateMessage != null) {
+                    Text(updateMessage.orEmpty(), color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 10.sp, modifier = Modifier.padding(top = 7.dp))
+                }
             }
         }
     }
