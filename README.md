@@ -33,3 +33,15 @@ Production:
 npm run build
 npm start
 ```
+
+
+## FFmpeg MP4 rendering (GitHub Actions)
+
+The repository now includes a manual FFmpeg render workflow:
+- `.github/workflows/render-video.yml`
+- `scripts/render_ffmpeg.py`
+- `remotion-contract/FFMPEG-RENDER.md`
+
+Put a Gemini-produced project in `render-input/` using the documented `scene_plan.json`, narration audio, images and optional SRT. Then open **Actions → ERIVO FFmpeg MP4 Render → Run workflow**. When it finishes, download the MP4 from the workflow artifact.
+
+**Current status:** this adds the repository-side FFmpeg renderer and manual Actions run. The existing web app is not yet wired to upload project assets, start Actions, show live workflow progress, or download the MP4 inside the app. That next integration needs a server-side GitHub token configured as a deployment secret. Do not expose that token in frontend code.
