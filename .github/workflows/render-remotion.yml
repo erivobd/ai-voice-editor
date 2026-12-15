@@ -82,6 +82,7 @@ jobs:
           COMP="$(python3 -c 'import json;print(json.load(open("/tmp/nextcut-project-info"))["compositionId"])')"
           DEFAULT_OUT="$(python3 -c 'import json;print(json.load(open("/tmp/nextcut-project-info"))["output"])')"
           OUT="${REQUESTED_OUTPUT:-$DEFAULT_OUT}"
+          case "$OUT" in *[!A-Za-z0-9._-]*|.*|*.mp4/|*/*) echo "::error::Output must be a simple filename using letters, numbers, dot, underscore or hyphen."; exit 1;; esac
           case "$OUT" in *.mp4) ;; *) echo "::error::Output must end in .mp4"; exit 1;; esac
           cd "$PROJECT_ROOT"
           npx remotion render "$ENTRY" "$COMP" "/tmp/next-cut-rendered.mp4" --codec h264
