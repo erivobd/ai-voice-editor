@@ -1,12 +1,12 @@
 package com.erivo.motionstudio
 
+import android.content.Context
 import android.net.Uri
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.shape.CircleShape
@@ -17,41 +17,61 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.datastore.preferences.core.booleanPreferencesKey
+import androidx.datastore.preferences.core.edit
+import androidx.datastore.preferences.preferencesDataStore
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import java.io.File
+import java.util.zip.ZipFile
 
+private val Context.settingsStore by preferencesDataStore(name = "next_cut_settings")
+private val KEY_DARK = booleanPreferencesKey("dark_theme")
+private val KEY_ENGLISH = booleanPreferencesKey("english_language")
 private val Blue = Color(0xFF245BDB)
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        setContent { ErivoApp() }
+        setContent { NextCutApp(applicationContext) }
     }
 }
 
 @Composable
-private fun ErivoApp() {
-    var dark by remember { mutableStateOf(false) }
-    var english by remember { mutableStateOf(false) }
-    var page by remember { mutableStateOf(0) }
+private fun NextCutApp(context: Context) {
+    val scope = rememberCoroutineScope()
+    val prefs by context.settingsStore.data.collectAsState(initial = null)
+    var page by remember { mutableIntStateOf(0) }
     var zipUri by remember { mutableStateOf<Uri?>(null) }
     var zipName by remember { mutableStateOf<String?>(null) }
+    var validation by remember { mutableStateOf<String?>(null) }
+    var validating by remember { mutableStateOf(false) }
+    val dark = prefs?.get(KEY_DARK) ?: false
+    val english = prefs?.get(KEY_ENGLISH) ?: false
+
     val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         if (uri != null) {
+            try { context.contentResolver.takePersistableUriPermission(uri, android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION) } catch (_: Exception) {}
             zipUri = uri
             zipName = uri.lastPathSegment?.substringAfterLast('/') ?: "Project.zip"
+            validation = null
         }
     }
-    val colors = if (dark) darkColorScheme(primary = Color(0xFF9DB8FF), background = Color(0xFF101318), surface = Color(0xFF191E26)) else lightColorScheme(primary = Blue, background = Color(0xFFF5F7FC), surface = Color.White)
+    val colors = if (dark) darkColorScheme(primary = Color(0xFFAAC2FF), background = Color(0xFF101318), surface = Color(0xFF191E26)) else lightColorScheme(primary = Blue, background = Color(0xFFF5F7FC), surface = Color.White)
+
     MaterialTheme(colorScheme = colors) {
         Scaffold(
             containerColor = MaterialTheme.colorScheme.background,
             bottomBar = {
                 NavigationBar(
                     containerColor = MaterialTheme.colorScheme.surface,
-                    modifier = Modifier.padding(horizontal = 18.dp, vertical = 10.dp).height(76.dp),
+                    modifier = Modifier.padding(horizontal = 18.dp, vertical = 10.dp).height(76.dp).clip(CircleShape),
                     windowInsets = WindowInsets(0)
                 ) {
                     val items = listOf(
@@ -76,16 +96,78 @@ private fun ErivoApp() {
             }
         ) { padding ->
             when (page) {
-                0 -> HomePage(english, zipName, onPick = { picker.launch(arrayOf("application/zip", "application/x-zip-compressed")) })
-                1 -> ProjectsPage(english, zipName)
-                else -> SettingsPage(english, dark, onLanguage = { english = it }, onTheme = { dark = it })
+                0 -> HomePage(
+                    english, zipName, validation, validating,
+                    onPick = { picker.launch(arrayOf("application/zip", "application/x-zip-compressed", "application/octet-stream")) },
+                    onValidate = {
+                        val uri = zipUri ?: return@HomePage
+                        validating = true
+                        validation = null
+                        scope.launch {
+                            validation = withContext(Dispatchers.IO) { validateZip(context, uri) }
+                            validating = false
+                        }
+                    }
+                )
+                1 -> ProjectsPage(english, zipName, validation)
+                else -> SettingsPage(
+                    english, dark,
+                    onLanguage = { value -> scope.launch { context.settingsStore.edit { it[KEY_ENGLISH] = value } } },
+                    onTheme = { value -> scope.launch { context.settingsStore.edit { it[KEY_DARK] = value } } }
+                )
             }
         }
     }
 }
 
+private fun validateZip(context: Context, uri: Uri): String {
+    val temp = File(context.cacheDir, "nextcut-check-${System.currentTimeMillis()}.zip")
+    return try {
+        context.contentResolver.openInputStream(uri)?.use { input -> temp.outputStream().use { output -> input.copyTo(output) } }
+            ?: return "ফাইলটি পড়া যায়নি।"
+        if (temp.length() == 0L) return "ZIP ফাইলটি খালি।"
+        if (temp.length() > 500L * 1024 * 1024) return "ZIP 500 MB-এর বেশি। ছোট ZIP ব্যবহার করো।"
+        ZipFile(temp).use { zip ->
+            val entries = zip.entries()
+            var count = 0
+            var total = 0L
+            var hasPackage = false
+            var hasSource = false
+            while (entries.hasMoreElements()) {
+                val entry = entries.nextElement()
+                count++
+                if (count > 15000) return "ZIP-এ অতিরিক্ত ফাইল রয়েছে (১৫,০০০-এর বেশি)।"
+                val path = entry.name.replace('\\', '/')
+                if (path.startsWith("/") || path.split("/").any { it == ".." }) return "নিরাপত্তার কারণে ZIP বাতিল: অবৈধ ফাইল Path পাওয়া গেছে।"
+                if (!entry.isDirectory) {
+                    total += entry.size.coerceAtLeast(0)
+                    if (total > 2L * 1024 * 1024 * 1024) return "ZIP Extract করলে 2 GB-এর বেশি হবে।"
+                    if (path.endsWith("package.json")) {
+                        val text = zip.getInputStream(entry).bufferedReader().use { it.readText().take(300_000) }
+                        if (text.contains("remotion")) hasPackage = true
+                    }
+                    if (path.contains("src/") || path.endsWith("Root.tsx") || path.endsWith("Root.jsx")) hasSource = true
+                }
+            }
+            when {
+                count == 0 -> "ZIP-এর মধ্যে কোনো ফাইল নেই।"
+                !hasPackage -> "ZIP খোলা গেছে, কিন্তু Remotion dependency-সহ package.json পাওয়া যায়নি।"
+                !hasSource -> "Remotion Source/Composition ফাইল পাওয়া যায়নি।"
+                else -> "ZIP পরীক্ষা সফল: $countটি Entry পাওয়া গেছে। Remotion Project-এর প্রাথমিক কাঠামো ঠিক আছে।"
+            }
+        }
+    } catch (_: Exception) {
+        "ZIP ফাইলটি পড়া যাচ্ছে না বা ফাইলটি ক্ষতিগ্রস্ত।"
+    } finally {
+        temp.delete()
+    }
+}
+
 @Composable
-private fun HomePage(english: Boolean, zipName: String?, onPick: () -> Unit) {
+private fun HomePage(
+    english: Boolean, zipName: String?, validation: String?, validating: Boolean,
+    onPick: () -> Unit, onValidate: () -> Unit
+) {
     LazyColumn(
         modifier = Modifier.fillMaxSize().padding(horizontal = 20.dp),
         contentPadding = PaddingValues(top = 28.dp, bottom = 24.dp),
@@ -94,12 +176,12 @@ private fun HomePage(english: Boolean, zipName: String?, onPick: () -> Unit) {
         item {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Surface(shape = RoundedCornerShape(16.dp), color = Blue, modifier = Modifier.size(48.dp)) {
-                    Box(contentAlignment = Alignment.Center) { Text("E", color = Color.White, fontSize = 27.sp, fontWeight = FontWeight.Black) }
+                    Box(contentAlignment = Alignment.Center) { Text("N", color = Color.White, fontSize = 27.sp, fontWeight = FontWeight.Black) }
                 }
                 Spacer(Modifier.width(12.dp))
                 Column {
-                    Text("ERIVO", fontWeight = FontWeight.ExtraBold, letterSpacing = 2.sp)
-                    Text("MOTION STUDIO", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Text("NEXT CUT", fontWeight = FontWeight.ExtraBold, letterSpacing = 2.sp)
+                    Text(if (english) "VIDEO RENDER STUDIO" else "ভিডিও রেন্ডার স্টুডিও", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
                 Spacer(Modifier.weight(1f))
                 Icon(Icons.Rounded.CloudDone, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
@@ -107,8 +189,8 @@ private fun HomePage(english: Boolean, zipName: String?, onPick: () -> Unit) {
         }
         item {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text(if (english) "Your story.\nReady to render." else "তোমার গল্প,\nএবার ভিডিও হবে।", style = MaterialTheme.typography.headlineLarge, fontWeight = FontWeight.Bold, lineHeight = 38.sp)
-                Text(if (english) "Upload a Remotion project ZIP and render MP4 with GitHub Actions." else "Remotion Project ZIP আপলোড করো, GitHub Actions ভিডিও তৈরি করবে।", color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Text(if (english) "Your story.\nReady for the next cut." else "তোমার গল্প,\nএবার হবে Next Cut।", style = MaterialTheme.typography.headlineLarge, fontWeight = FontWeight.Bold, lineHeight = 38.sp)
+                Text(if (english) "Choose a Remotion project ZIP. Validate it before sending it to the render service." else "Remotion Project ZIP নির্বাচন করো। Render-এর আগে ফাইলগুলো যাচাই করো।", color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
         }
         item {
@@ -119,7 +201,6 @@ private fun HomePage(english: Boolean, zipName: String?, onPick: () -> Unit) {
                         Spacer(Modifier.width(10.dp))
                         Text(if (english) "Project ZIP" else "প্রজেক্ট ZIP", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
                     }
-                    Text(if (english) "Select the ZIP created by Gemini. The app will validate the package before upload." else "Gemini-এর তৈরি ZIP নির্বাচন করো। আপলোডের আগে প্যাকেজ যাচাই করা হবে।", color = MaterialTheme.colorScheme.onSurfaceVariant)
                     OutlinedButton(onClick = onPick, modifier = Modifier.fillMaxWidth(), shape = CircleShape) {
                         Icon(Icons.Rounded.UploadFile, contentDescription = null)
                         Spacer(Modifier.width(8.dp))
@@ -130,16 +211,24 @@ private fun HomePage(english: Boolean, zipName: String?, onPick: () -> Unit) {
                             Row(Modifier.fillMaxWidth().padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
                                 Icon(Icons.Rounded.CheckCircle, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
                                 Spacer(Modifier.width(8.dp))
-                                Text(zipName!!, modifier = Modifier.weight(1f), maxLines = 1)
+                                Text(zipName, modifier = Modifier.weight(1f), maxLines = 1)
                             }
                         }
+                        OutlinedButton(onClick = onValidate, enabled = !validating, modifier = Modifier.fillMaxWidth(), shape = CircleShape) {
+                            if (validating) CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp) else Icon(Icons.Rounded.FactCheck, null)
+                            Spacer(Modifier.width(8.dp))
+                            Text(if (english) "Validate ZIP" else "ZIP যাচাই করো")
+                        }
                     }
-                    Button(onClick = { }, enabled = false, modifier = Modifier.fillMaxWidth().height(52.dp), shape = CircleShape) {
+                    if (validation != null) {
+                        Text(validation, color = if (validation.startsWith("ZIP পরীক্ষা সফল")) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
+                    }
+                    Button(onClick = {}, enabled = false, modifier = Modifier.fillMaxWidth().height(52.dp), shape = CircleShape) {
                         Icon(Icons.Rounded.RocketLaunch, contentDescription = null)
                         Spacer(Modifier.width(8.dp))
-                        Text(if (english) "Upload & Render (setup pending)" else "আপলোড ও রেন্ডার (সেটআপ বাকি)")
+                        Text(if (english) "Upload & Render · service setup pending" else "আপলোড ও রেন্ডার · সার্ভিস সংযোগ বাকি")
                     }
-                    Text(if (english) "Background upload and resumable transfer will be enabled with the secure render service." else "নিরাপদ Render Service যুক্ত হলে Background Upload ও Resume চালু হবে।", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Text(if (english) "The secure upload gateway and background transfer are the next integration step." else "নিরাপদ Upload Gateway যুক্ত হলে Background Upload ও Render চালু হবে।", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
             }
         }
@@ -159,11 +248,11 @@ private fun HomePage(english: Boolean, zipName: String?, onPick: () -> Unit) {
 }
 
 @Composable
-private fun ProjectsPage(english: Boolean, zipName: String?) {
+private fun ProjectsPage(english: Boolean, zipName: String?, validation: String?) {
     Column(Modifier.fillMaxSize().padding(22.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         Text(if (english) "Projects" else "প্রজেক্ট", style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold)
-        Text(if (english) "Your recent renders will appear here." else "তোমার সাম্প্রতিক Render এখানে দেখা যাবে।", color = MaterialTheme.colorScheme.onSurfaceVariant)
-        if (zipName != null) ListItem(headlineContent = { Text(zipName) }, supportingContent = { Text(if (english) "Selected ZIP · not uploaded" else "নির্বাচিত ZIP · এখনো আপলোড হয়নি") }, leadingContent = { Icon(Icons.Rounded.FolderZip, null) })
+        Text(if (english) "Render history will appear here after the gateway is connected." else "Render Gateway যুক্ত হলে এখানে ভিডিওর History দেখা যাবে।", color = MaterialTheme.colorScheme.onSurfaceVariant)
+        if (zipName != null) ListItem(headlineContent = { Text(zipName) }, supportingContent = { Text(validation ?: if (english) "Selected locally" else "ফোনে নির্বাচন করা হয়েছে") }, leadingContent = { Icon(Icons.Rounded.FolderZip, null) })
     }
 }
 
@@ -190,6 +279,6 @@ private fun SettingsPage(english: Boolean, dark: Boolean, onLanguage: (Boolean) 
                 }
             }
         }
-        ListItem(headlineContent = { Text("ERIVO Motion Studio") }, supportingContent = { Text("Version 1.0.0 · Android") }, leadingContent = { Icon(Icons.Rounded.Info, null) })
+        ListItem(headlineContent = { Text("Next Cut") }, supportingContent = { Text("Version 1.0.0 · Android") }, leadingContent = { Icon(Icons.Rounded.Info, null) })
     }
 }
