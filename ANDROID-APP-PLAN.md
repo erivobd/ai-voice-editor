@@ -13,12 +13,14 @@ Native Kotlin + Jetpack Compose Android application.
 - ZIP integrity and safety checks on-device: invalid paths, entry count, archive size, Remotion package.json and source/composition presence
 - GitHub Actions debug APK build (latest verified run #6 succeeded)
 
-## Rendering foundation now added
-- A separate **Next Cut Remotion ZIP Render** GitHub Actions workflow accepts a temporary HTTPS ZIP URL.
-- ZIP validation and safe extraction script checks archive size, entry count, expanded size, traversal paths, symlinks, Remotion dependencies, project contract and entry-point existence.
-- The workflow installs project dependencies, renders the named Remotion composition to H.264 MP4, and publishes a downloadable Actions artifact for 7 days.
+## GitHub-only rendering pipeline added
+- A **Next Cut GitHub ZIP Render** workflow starts automatically when a complete job manifest is committed under `.nextcut/jobs/<job-id>/job.json`.
+- The Android client is intended to split the selected ZIP into 20 MB chunks, upload each chunk to this same repository, then commit the manifest last. This prevents the workflow starting before the upload is complete.
+- The workflow reassembles the ZIP, checks its SHA-256, validates and safely extracts the project, installs dependencies, renders H.264 MP4, and uploads the MP4 as a 7-day Actions artifact.
+- After rendering, the workflow attempts to remove uploaded source chunks from the repository.
 - Required ZIP structure and the `next-cut.project.json` contract are documented in `remotion-contract/NEXT-CUT-PROJECT-FORMAT.md`.
-- A Gemini project-builder prompt is provided in `prompts/GEMINI-NEXT-CUT-PROJECT-BUILDER.md`.
+- Gemini project-builder prompt is provided in `prompts/GEMINI-NEXT-CUT-PROJECT-BUILDER.md`.
+- This design uses the existing GitHub repository and GitHub Actions only; no Render/Firebase/external hosting server is part of the planned architecture.
 
 ## Still required for full Android integration
 1. Deploy a secure authenticated upload gateway with durable/temporary ZIP storage.
@@ -29,7 +31,7 @@ Native Kotlin + Jetpack Compose Android application.
 6. Add an in-app update checker and installer flow.
 
 ## Current limitations
-The Android app currently validates a selected ZIP locally. It does not yet upload it, dispatch the workflow, show render progress, or preview/download the resulting MP4. The new Remotion workflow can be tested manually in GitHub Actions using a temporary HTTPS ZIP URL, but the Android-to-server connection is not deployed yet.
+The GitHub Actions render pipeline exists, but the Android app does not yet upload chunks, commit the final manifest, track workflow runs, or download and preview the MP4. The next app integration requires a user-authorized GitHub credential. A fine-grained Personal Access Token scoped only to this repository (Contents: read/write; Actions: read) can be stored encrypted using Android Keystore. No token will be hardcoded in the APK or committed to GitHub. GitHub Actions usage limits and repository storage limits still apply.
 
 ## Signing and updates
 The current CI artifact is a debug APK. Before public release/update distribution, create one permanent private release keystore and store it in GitHub Actions secrets. Never commit the keystore or passwords. All later releases must use the same keystore, alias and application ID. A debug APK cannot be used as the permanent update signature.
