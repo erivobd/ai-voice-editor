@@ -78,6 +78,32 @@ object GitHubDeviceAuth {
         error("GitHub device code expired. Please try again.")
     }
 
+
+    /**
+     * Returns true for a valid token, false for a revoked/invalid token,
+     * and null when connectivity/server errors prevent a reliable check.
+     */
+    suspend fun validateToken(token: String): Boolean? = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+        try {
+            val request = Request.Builder()
+                .url("https://api.github.com/rate_limit")
+                .header("Authorization", "Bearer $token")
+                .header("Accept", "application/vnd.github+json")
+                .header("X-GitHub-Api-Version", "2022-11-28")
+                .header("User-Agent", "NextCut-Android")
+                .get().build()
+            client.newCall(request).execute().use { response ->
+                when {
+                    response.code == 401 -> false
+                    response.isSuccessful -> true
+                    else -> null
+                }
+            }
+        } catch (_: Exception) {
+            null
+        }
+    }
+
     fun saveToken(context: Context, token: String) {
         val cipher = Cipher.getInstance("AES/GCM/NoPadding")
         cipher.init(Cipher.ENCRYPT_MODE, getOrCreateKey())
