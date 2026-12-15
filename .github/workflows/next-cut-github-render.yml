@@ -29,8 +29,16 @@ jobs:
         id: job
         shell: bash
         run: |
-          FILE="$(git diff-tree --no-commit-id --name-only -r "$GITHUB_SHA" | grep -E '^\.nextcut/jobs/[^/]+/job\.json$' | head -n 1)"
-          if [ -z "$FILE" ]; then echo "::error::Job manifest not found in triggering commit"; exit 1; fi
+          FILE="$(python3 - <<'PY'
+          import json, os
+          event=json.load(open(os.environ["GITHUB_EVENT_PATH"]))
+          head=event.get("head_commit") or {}
+          paths=head.get("added", []) + head.get("modified", [])
+          matches=[p for p in paths if p.startswith(".nextcut/jobs/") and p.endswith("/job.json") and p.count("/") == 3]
+          print(matches[0] if len(matches) == 1 else "")
+          PY
+          )"
+          if [ -z "$FILE" ]; then echo "::error::Could not identify one job manifest from the push event"; exit 1; fi
           DIR="$(dirname "$FILE")"
           echo "dir=$DIR" >> "$GITHUB_OUTPUT"
           echo "manifest=$FILE" >> "$GITHUB_OUTPUT"
