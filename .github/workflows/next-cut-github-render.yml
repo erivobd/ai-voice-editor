@@ -22,23 +22,25 @@ jobs:
         uses: actions/checkout@v4
         with:
           ref: ${{ github.sha }}
-          fetch-depth: 1
+          fetch-depth: 2
           persist-credentials: false
 
       - name: Find submitted job
         id: job
         shell: bash
         run: |
-          FILE="$(python3 - <<'PY'
-          import json, os
-          event=json.load(open(os.environ["GITHUB_EVENT_PATH"]))
-          head=event.get("head_commit") or {}
-          paths=head.get("added", []) + head.get("modified", [])
-          matches=[p for p in paths if p.startswith(".nextcut/jobs/") and p.endswith("/job.json") and p.count("/") == 3]
-          print(matches[0] if len(matches) == 1 else "")
-          PY
-          )"
-          if [ -z "$FILE" ]; then echo "::error::Could not identify one job manifest from the push event"; exit 1; fi
+          set -euo pipefail
+          mapfile -t MATCHES < <(git diff --name-only --diff-filter=AM HEAD^ HEAD | grep -E '^\.nextcut/jobs/[^/]+/job\.json$' || true)
+          if [ "${#MATCHES[@]}" -ne 1 ]; then
+            echo "::error::Expected exactly one newly added or modified job.json, found ${#MATCHES[@]}"
+            git diff --name-only HEAD^ HEAD
+            exit 1
+          fi
+          FILE="${MATCHES[0]}"
+          if [ ! -f "$FILE" ]; then
+            echo "::error::Job manifest is missing from checked-out commit: $FILE"
+            exit 1
+          fi
           DIR="$(dirname "$FILE")"
           echo "dir=$DIR" >> "$GITHUB_OUTPUT"
           echo "manifest=$FILE" >> "$GITHUB_OUTPUT"
