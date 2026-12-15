@@ -125,7 +125,7 @@ jobs:
             else if (get.status !== 404) throw new Error(`Progress read failed: ${get.status}`);
             const put = await fetch(`${api}/${progressPath}`, {
               method: "PUT", headers: { ...headers, "Content-Type": "application/json" },
-              body: JSON.stringify({ message: `Next Cut progress: ${phase} ${percent}%`, content: Buffer.from(JSON.stringify(payload)).toString("base64"), branch: "main", ...(sha ? { sha } : {}) })
+              body: JSON.stringify({ message: `[skip ci] Next Cut progress: ${phase} ${percent}%`, content: Buffer.from(JSON.stringify(payload)).toString("base64"), branch: "main", ...(sha ? { sha } : {}) })
             });
             if (!put.ok) throw new Error(`Progress publish failed: ${put.status} ${await put.text()}`);
           }
