@@ -15,6 +15,7 @@ import androidx.activity.enableEdgeToEdge
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.core.view.WindowCompat
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateContentSize
@@ -47,6 +48,7 @@ import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -154,14 +156,35 @@ private fun NextCutApp(context: Context, onDownloadUpdate: (AppReleaseUpdate) ->
     }
 
     val scheme = if (dark) darkColorScheme(
-        primary = ElectricBlue, secondary = Violet, background = Night,
-        surface = Color(0xFF111725), onBackground = Color(0xFFF4F6FF),
-        onSurface = Color(0xFFF4F6FF), onSurfaceVariant = Color(0xFF9AA7C0),
-        surfaceVariant = Color(0xFF1A2435), outline = Color(0xFF34415A)
-    ) else lightColorScheme(primary = Color(0xFF315FCB), secondary = Violet, background = Color(0xFFF2F5FC), surface = Color.White)
+        primary = ElectricBlue, onPrimary = Color.White,
+        secondary = Violet, onSecondary = Color.White,
+        background = Color(0xFF080B13), onBackground = Color(0xFFF4F6FF),
+        surface = Color(0xFF151D2B), onSurface = Color(0xFFF4F6FF),
+        surfaceVariant = Color(0xFF202B3D), onSurfaceVariant = Color(0xFFC0CADB),
+        outline = Color(0xFF53627A), error = Color(0xFFFF7D8B), onError = Color(0xFF25060B)
+    ) else lightColorScheme(
+        primary = Color(0xFF2457C5), onPrimary = Color.White,
+        secondary = Color(0xFF6848C7), onSecondary = Color.White,
+        background = Color(0xFFF3F6FC), onBackground = Color(0xFF172238),
+        surface = Color(0xFFFFFFFF), onSurface = Color(0xFF172238),
+        surfaceVariant = Color(0xFFE8EEF8), onSurfaceVariant = Color(0xFF46556E),
+        outline = Color(0xFFB7C3D6), error = Color(0xFFB42335), onError = Color.White
+    )
+
+    SideEffect {
+        val activity = context as? ComponentActivity
+        activity?.window?.let { window ->
+            window.statusBarColor = (if (dark) Color(0xFF080B13) else Color(0xFFF3F6FC)).toArgb()
+            window.navigationBarColor = (if (dark) Color(0xFF080B13) else Color(0xFFF3F6FC)).toArgb()
+            val controller = WindowCompat.getInsetsController(window, window.decorView)
+            controller.isAppearanceLightStatusBars = !dark
+            controller.isAppearanceLightNavigationBars = !dark
+        }
+    }
 
     MaterialTheme(colorScheme = scheme) {
-        Box(Modifier.fillMaxSize().background(if (dark) Night else MaterialTheme.colorScheme.background)) {
+        CompositionLocalProvider(LocalContentColor provides scheme.onBackground) {
+        Box(Modifier.fillMaxSize().background(scheme.background)) {
             if (dark) AmbientGlow()
             Scaffold(
                 containerColor = Color.Transparent,
@@ -222,6 +245,7 @@ private fun NextCutApp(context: Context, onDownloadUpdate: (AppReleaseUpdate) ->
                     }
                 )
             }
+        }
         }
     }
 }
