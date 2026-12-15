@@ -587,7 +587,7 @@ private fun SettingsPage(
                     Spacer(Modifier.width(12.dp))
                     Column {
                         Text("NEXT CUT", fontWeight = FontWeight.ExtraBold, letterSpacing = 1.8.sp)
-                        Text("Version 1.0.0 · Android", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 10.sp)
+                        Text("Version 1.0.1 · Android", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 10.sp)
                     }
                 }
                 Spacer(Modifier.height(13.dp))
