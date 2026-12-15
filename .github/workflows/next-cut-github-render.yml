@@ -101,7 +101,7 @@ jobs:
           OUT="$(python3 -c 'import json;print(json.load(open("/tmp/nextcut-project-info"))["output"])')"
           JOB_ID="$(python3 -c 'import json,os;print(json.load(open(os.environ["MANIFEST"]))["jobId"])')"
           export PROJECT_ROOT ENTRY COMP OUT JOB_ID
-          cat > /tmp/nextcut-render.mjs <<'JS'
+          cat > "$PROJECT_ROOT/.nextcut-render.mjs" <<'JS'
           import { bundle } from "@remotion/bundler";
           import { selectComposition, renderMedia } from "@remotion/renderer";
           import path from "node:path";
@@ -148,7 +148,8 @@ jobs:
           await publish(99, "Finalizing", "Finalizing MP4 output");
           JS
           cd "$PROJECT_ROOT"
-          node /tmp/nextcut-render.mjs
+          node "$PROJECT_ROOT/.nextcut-render.mjs"
+          rm -f "$PROJECT_ROOT/.nextcut-render.mjs"
           test -s "$GITHUB_WORKSPACE/$OUT"
           python3 - <<'PY'
           import json, os, pathlib
