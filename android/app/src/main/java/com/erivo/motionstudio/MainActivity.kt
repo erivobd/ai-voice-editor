@@ -153,7 +153,7 @@ private fun validateZip(context: Context, uri: Uri): String {
                 count == 0 -> "ZIP-এর মধ্যে কোনো ফাইল নেই।"
                 !hasPackage -> "ZIP খোলা গেছে, কিন্তু Remotion dependency-সহ package.json পাওয়া যায়নি।"
                 !hasSource -> "Remotion Source/Composition ফাইল পাওয়া যায়নি।"
-                else -> "ZIP পরীক্ষা সফল: $countটি Entry পাওয়া গেছে। Remotion Project-এর প্রাথমিক কাঠামো ঠিক আছে।"
+                else -> "ZIP পরীক্ষা সফল: ${count}টি Entry পাওয়া গেছে। Remotion Project-এর প্রাথমিক কাঠামো ঠিক আছে।"
             }
         }
     } catch (_: Exception) {
