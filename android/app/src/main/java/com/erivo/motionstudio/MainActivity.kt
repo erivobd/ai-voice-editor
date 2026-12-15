@@ -263,20 +263,36 @@ private fun NextCutApp(context: Context, onDownloadUpdate: (AppReleaseUpdate) ->
                                             }
                                             renderStatus = if (english) "Uploading project ZIP to GitHub…" else "প্রজেক্ট ZIP GitHub-এ আপলোড হচ্ছে…"
                                             val commitSha = GitHubRepositoryClient.uploadZip(context, uri, token) { uploaded, _ ->
-                                                renderProgress = uploaded
+                                                renderProgress = 0
                                                 renderStatus = if (english) "Uploading ZIP chunks… ($uploaded)" else "ZIP আপলোড হচ্ছে… ($uploaded)"
                                             }
                                             val run = GitHubRepositoryClient.waitForRender(token, commitSha) { status ->
-                                                renderStatus = if (english) status else when {
-                                                    status.contains("queued") -> "রেন্ডার কাজের সারিতে আছে…"
-                                                    status.contains("Rendering") -> "GitHub-এ ভিডিও রেন্ডার হচ্ছে…"
-                                                    status.startsWith("Render success") -> "রেন্ডার সম্পন্ন!"
-                                                    else -> status
+                                                if (status.startsWith("PROGRESS|")) {
+                                                    val parts = status.split("|", limit = 4)
+                                                    renderProgress = parts.getOrNull(1)?.toIntOrNull()?.coerceIn(0, 100) ?: renderProgress
+                                                    val phase = parts.getOrNull(2).orEmpty()
+                                                    val detail = parts.getOrNull(3).orEmpty()
+                                                    renderStatus = if (english) "$phase · $detail" else when (phase) {
+                                                        "Preparing" -> "প্রজেক্ট প্রস্তুত হচ্ছে…"
+                                                        "Bundling" -> "ভিডিওর উপকরণ প্রস্তুত হচ্ছে…"
+                                                        "Rendering" -> detail
+                                                        "Finalizing" -> "MP4 ফাইল চূড়ান্ত করা হচ্ছে…"
+                                                        else -> detail
+                                                    }
+                                                } else {
+                                                    renderStatus = if (english) status else when {
+                                                        status.contains("queued") -> "রেন্ডার কাজের সারিতে আছে…"
+                                                        status.contains("starting") -> "GitHub রেন্ডার প্রস্তুত হচ্ছে…"
+                                                        status.startsWith("Render success") -> "রেন্ডার সম্পন্ন!"
+                                                        else -> status
+                                                    }
                                                 }
                                             }
+                                            renderProgress = 99
                                             renderStatus = if (english) "Downloading rendered MP4…" else "তৈরি হওয়া MP4 ডাউনলোড হচ্ছে…"
                                             val file = GitHubRepositoryClient.downloadRenderedMp4(context, token, run)
                                             renderedFile = file.absolutePath
+                                            renderProgress = 100
                                             renderStatus = if (english) "Render complete! MP4 saved on your device." else "রেন্ডার সম্পন্ন! MP4 ফোনে সেভ হয়েছে।"
                                         } catch (e: Exception) {
                                             if (e.message.orEmpty().contains("401") || e.message.orEmpty().contains("Bad credentials", ignoreCase = true)) {
@@ -673,7 +689,23 @@ private fun HomePage(
                         AnimatedVisibility(renderStatus != null) {
                             Column(verticalArrangement = Arrangement.spacedBy(7.dp)) {
                                 Text(renderStatus.orEmpty(), color = if (renderedFile != null) Mint else MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 11.sp, lineHeight = 16.sp)
-                                if (rendering) LinearProgressIndicator(Modifier.fillMaxWidth(), color = ElectricBlue)
+                                if (rendering) {
+                                    if (renderProgress > 0) {
+                                        LinearProgressIndicator(
+                                            progress = { renderProgress / 100f },
+                                            modifier = Modifier.fillMaxWidth().height(7.dp).clip(CircleShape),
+                                            color = ElectricBlue,
+                                            trackColor = Color(0x334B5D7A)
+                                        )
+                                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                                            Text(if (english) "LIVE RENDER PROGRESS" else "লাইভ রেন্ডার অগ্রগতি", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 9.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.sp)
+                                            Text("$renderProgress%", color = Mint, fontSize = 14.sp, fontWeight = FontWeight.ExtraBold)
+                                        }
+                                    } else {
+                                        LinearProgressIndicator(Modifier.fillMaxWidth(), color = ElectricBlue)
+                                        Text(if (english) "Preparing cloud render…" else "ক্লাউড রেন্ডার প্রস্তুত হচ্ছে…", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 10.sp)
+                                    }
+                                }
                                 if (renderedFile != null) Text(renderedFile.orEmpty(), color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 9.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
                             }
                         }
