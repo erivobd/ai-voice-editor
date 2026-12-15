@@ -105,10 +105,14 @@ jobs:
           import { bundle } from "@remotion/bundler";
           import { selectComposition, renderMedia } from "@remotion/renderer";
           import path from "node:path";
-          import { execFileSync } from "node:child_process";
           const api = "https://api.github.com/repos/erivobd/ai-voice-editor/contents";
           const token = process.env.GH_TOKEN;
           const progressPath = `.nextcut/jobs/${process.env.JOB_ID}/progress.json`;
+          let publishQueue = Promise.resolve();
+          function enqueuePublish(percent, phase, message, extra = {}) {
+            publishQueue = publishQueue.then(() => publish(percent, phase, message, extra));
+            return publishQueue;
+          }
           async function publish(percent, phase, message, extra = {}) {
             const payload = { percent, phase, message, updatedAt: new Date().toISOString(), ...extra };
             const headers = { Authorization: `Bearer ${token}`, Accept: "application/vnd.github+json", "X-GitHub-Api-Version": "2022-11-28" };
@@ -125,7 +129,8 @@ jobs:
           const root = process.env.PROJECT_ROOT;
           const entryPoint = path.resolve(root, process.env.ENTRY);
           await publish(3, "Preparing", "Preparing project for rendering");
-          const serveUrl = await bundle({ entryPoint, onProgress: (p) => publish(Math.min(8, 3 + Math.floor(p * 5)), "Bundling", "Preparing video assets") });
+          const serveUrl = await bundle({ entryPoint, onProgress: (p) => enqueuePublish(Math.min(8, 3 + Math.floor(p * 5)), "Bundling", "Preparing video assets") });
+          await publishQueue;
           const composition = await selectComposition({ serveUrl, id: process.env.COMP });
           await publish(10, "Rendering", "Starting frame rendering", { renderedFrames: 0, totalFrames: composition.durationInFrames });
           await renderMedia({
@@ -133,12 +138,13 @@ jobs:
             outputLocation: path.resolve(process.env.GITHUB_WORKSPACE, process.env.OUT),
             onProgress: ({ progress, renderedFrames, encodedFrames }) => {
               const percent = Math.min(98, 10 + Math.floor(progress * 88));
-              publish(percent, "Rendering", `Rendering frames: ${renderedFrames ?? 0}/${composition.durationInFrames}`, {
+              enqueuePublish(percent, "Rendering", `Rendering frames: ${renderedFrames ?? 0}/${composition.durationInFrames}`, {
                 renderedFrames: renderedFrames ?? 0, encodedFrames: encodedFrames ?? 0,
                 totalFrames: composition.durationInFrames
               });
             }
           });
+          await publishQueue;
           await publish(99, "Finalizing", "Finalizing MP4 output");
           JS
           cd "$PROJECT_ROOT"
@@ -149,7 +155,7 @@ jobs:
           p = pathlib.Path(os.environ["MANIFEST"])
           print("Completed progress-enabled render for", json.loads(p.read_text())["jobId"])
           PY
-                - name: Upload rendered MP4 artifact
+      - name: Upload rendered MP4 artifact
         uses: actions/upload-artifact@v4
         with:
           name: next-cut-mp4-${{ github.run_number }}
