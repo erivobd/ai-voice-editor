@@ -10,7 +10,7 @@ on:
       - '.github/workflows/android-apk.yml'
 
 permissions:
-  contents: read
+  contents: write
 
 jobs:
   build:
@@ -27,7 +27,19 @@ jobs:
         uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: '8.11.1'
+      - name: Set version for this build
+        id: version
+        shell: bash
+        run: |
+          VERSION_NAME="1.0.1.${GITHUB_RUN_NUMBER}"
+          VERSION_CODE="$((2 + GITHUB_RUN_NUMBER))"
+          echo "name=$VERSION_NAME" >> "$GITHUB_OUTPUT"
+          echo "code=$VERSION_CODE" >> "$GITHUB_OUTPUT"
+          echo "Building Next Cut $VERSION_NAME (versionCode $VERSION_CODE)"
       - name: Build debug APK (testing only)
+        env:
+          NEXTCUT_VERSION_NAME: ${{ steps.version.outputs.name }}
+          NEXTCUT_VERSION_CODE: ${{ steps.version.outputs.code }}
         run: gradle --no-daemon :android:app:assembleDebug
       - name: Prepare stable signing key
         id: signing
@@ -56,6 +68,8 @@ jobs:
         if: steps.signing.outputs.available == 'true'
         env:
           NEXTCUT_SIGNING_PASSWORD: ${{ secrets.NEXTCUT_SIGNING_PASSWORD }}
+          NEXTCUT_VERSION_NAME: ${{ steps.version.outputs.name }}
+          NEXTCUT_VERSION_CODE: ${{ steps.version.outputs.code }}
         run: gradle --no-daemon :android:app:assembleRelease
       - name: Upload debug APK (testing only)
         uses: actions/upload-artifact@v4
@@ -72,3 +86,21 @@ jobs:
           path: android/app/build/outputs/apk/release/app-release.apk
           if-no-files-found: error
           retention-days: 30
+      - name: Publish signed APK for in-app updates
+        if: steps.signing.outputs.available == 'true'
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: v${{ steps.version.outputs.name }}
+          name: Next Cut v${{ steps.version.outputs.name }}
+          body: |
+            Automated signed Next Cut Android release.
+
+            Version: ${{ steps.version.outputs.name }}
+            Build: ${{ github.run_number }}
+
+            Download the APK asset below, or use Check for updates inside Next Cut.
+          files: android/app/build/outputs/apk/release/app-release.apk
+          fail_on_unmatched_files: true
+          generate_release_notes: false
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
