@@ -1,0 +1,16 @@
+{
+  "$schema":"https://json-schema.org/draft/2020-12/schema",
+  "title":"ERIVO Motion Studio Project",
+  "type":"object",
+  "required":["id","topic","language","durationSeconds","status"],
+  "properties":{
+    "id":{"type":"string"},
+    "topic":{"type":"string","minLength":1},
+    "language":{"type":"string","default":"bn-BD"},
+    "durationSeconds":{"type":"integer","minimum":30},
+    "style":{"type":"string","enum":["documentary","storytelling","explainer","infographic"]},
+    "status":{"type":"string","enum":["queued","running","paused","failed","completed"]},
+    "stages":{"type":"object"}
+  },
+  "additionalProperties":true
+}

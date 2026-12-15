@@ -1,5 +1,9 @@
 node_modules/
-__pycache__/
-*.pyc
+dist/
 .env
-/tmp/
+data/
+*.zip
+*.wav
+*.mp3
+*.png
+.DS_Store
