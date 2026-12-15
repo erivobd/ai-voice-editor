@@ -1,16 +1,13 @@
 {
   "$schema":"https://json-schema.org/draft/2020-12/schema",
-  "title":"ERIVO Motion Studio Project",
+  "title":"ERIVO Motion Studio Handoff Project",
   "type":"object",
-  "required":["id","topic","language","durationSeconds","status"],
+  "required":["app","mode","topic","duration","files"],
   "properties":{
-    "id":{"type":"string"},
-    "topic":{"type":"string","minLength":1},
-    "language":{"type":"string","default":"bn-BD"},
-    "durationSeconds":{"type":"integer","minimum":30},
-    "style":{"type":"string","enum":["documentary","storytelling","explainer","infographic"]},
-    "status":{"type":"string","enum":["queued","running","paused","failed","completed"]},
-    "stages":{"type":"object"}
-  },
-  "additionalProperties":true
+    "app":{"const":"ERIVO Motion Studio"},
+    "mode":{"const":"Gemini Task Workflow"},
+    "topic":{"type":"string"},
+    "duration":{"type":"string"},
+    "files":{"type":"array","items":{"type":"object","required":["name","type","folder"],"properties":{"name":{"type":"string"},"type":{"enum":["image","audio","subtitle","code","other"]},"folder":{"type":"string"}}}}
+  }
 }
