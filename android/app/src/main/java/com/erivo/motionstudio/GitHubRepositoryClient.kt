@@ -90,11 +90,13 @@ object GitHubRepositoryClient {
             .put("submittedAt", System.currentTimeMillis())
         val committed = putFile(token, ".nextcut/jobs/$jobId/job.json", manifest.toString().toByteArray(Charsets.UTF_8), "Next Cut: submit render job $jobId")
         onProgress(chunkCount, chunkCount)
-        committed.getJSONObject("commit").getString("sha")
+        "$jobId@" + committed.getJSONObject("commit").getString("sha")
     }
 
-    suspend fun waitForRender(token: String, commitSha: String, onStatus: (String) -> Unit): NextCutRenderRun =
+    suspend fun waitForRender(token: String, submittedJob: String, onStatus: (String) -> Unit): NextCutRenderRun =
         withContext(Dispatchers.IO) {
+            val jobId = submittedJob.substringBefore("@")
+            val commitSha = submittedJob.substringAfter("@")
             val deadline = System.currentTimeMillis() + 3L * 60 * 60 * 1000
             var run: JSONObject? = null
             while (System.currentTimeMillis() < deadline && run == null) {
@@ -124,12 +126,17 @@ object GitHubRepositoryClient {
                     val result = JSONObject(body)
                     val status = result.optString("status")
                     val conclusion = result.optString("conclusion")
-                    onStatus(when (status) {
-                        "queued" -> "Render queued…"
-                        "in_progress" -> "Rendering video on GitHub…"
-                        "completed" -> "Render $conclusion"
-                        else -> "Render status: $status"
-                    })
+                    val progress = readRenderProgress(token, jobId)
+                    if (progress != null) {
+                        onStatus("PROGRESS|" + progress.optInt("percent", 0) + "|" + progress.optString("phase") + "|" + progress.optString("message"))
+                    } else {
+                        onStatus(when (status) {
+                            "queued" -> "Render queued…"
+                            "in_progress" -> "GitHub render starting…"
+                            "completed" -> "Render $conclusion"
+                            else -> "Render status: $status"
+                        })
+                    }
                     if (status == "completed") {
                         if (conclusion != "success") error("GitHub render failed: $conclusion. Check the Actions log.")
                         return@withContext NextCutRenderRun(id, number)
@@ -139,6 +146,20 @@ object GitHubRepositoryClient {
             }
             error("Render is taking longer than expected. Check GitHub Actions.")
         }
+
+    private fun readRenderProgress(token: String, jobId: String): JSONObject? {
+        val url = "$API/repos/$OWNER/$REPO/contents/.nextcut/jobs/$jobId/progress.json?ref=main"
+        val req = request(url, token).get().build()
+        return try {
+            http.newCall(req).execute().use { response ->
+                if (!response.isSuccessful) return null
+                val file = JSONObject(response.body?.string().orEmpty())
+                val encoded = file.optString("content").replace("\\n", "")
+                if (encoded.isBlank()) null
+                else JSONObject(String(Base64.decode(encoded, Base64.DEFAULT), Charsets.UTF_8))
+            }
+        } catch (_: Exception) { null }
+    }
 
     suspend fun downloadRenderedMp4(context: Context, token: String, run: NextCutRenderRun): File =
         withContext(Dispatchers.IO) {
