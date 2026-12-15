@@ -1,5 +1,5 @@
-# Gemini Prompt Library
+# Gemini prompt workflow
 
-Store versioned prompts for research, Bengali narration, TTS direction, image prompts, audio-aligned subtitles, scene planning and Remotion code generation.
+The prompt templates are composed in src/App.jsx from the project settings. Each stage prompt is standalone. The Master Task asks Gemini to create a ZIP with all deliverables when supported, but explicitly requires honest reporting of unavailable audio, image, or synchronized subtitle generation.
 
-Keep system instructions separate. Require structured JSON outputs and validate them against schemas before passing data to the next pipeline stage. Never put API keys or private user data here.
+Use Gemini Task when the user's account has access. Otherwise use ordinary Gemini chat. No API integration or app automation is implied.
