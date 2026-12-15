@@ -1,7 +1,5 @@
-# External Remotion Render App Contract
+# External Remotion Render Handoff
 
-This repository creates a ZIP project for a separate Remotion Render App. It does not render the final MP4.
+ERIVO Motion Studio prepares source assets and a ZIP; it does not render MP4.
 
-Before implementing the exporter, inspect the target Render App's actual ZIP importer and template. Record required root folder/file names, Remotion version, entry point, composition ID, dimensions/FPS, exact scene JSON schema, audio paths, subtitle schema/timing units and image paths.
-
-Do not invent compatibility. The exporter must pass a contract test using a sample ZIP accepted by the target app.
+Current export includes a project folder and IMPORT-MANIFEST.json. This is a provisional generic handoff. Before claiming direct compatibility, compare this structure with the separate Remotion Render App's real ZIP importer and required entry files. Never guess the contract.
