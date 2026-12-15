@@ -1,0 +1,44 @@
+name: Prepare Next Cut Signing Key
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  generate:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Set up Java 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - name: Generate private upload key
+        shell: bash
+        run: |
+          set -euo pipefail
+          PASSWORD="$(openssl rand -hex 24)"
+          keytool -genkeypair -v \
+            -keystore nextcut-upload.jks \
+            -storepass "$PASSWORD" \
+            -keypass "$PASSWORD" \
+            -alias nextcut-upload \
+            -keyalg RSA -keysize 2048 -validity 10000 \
+            -dname "CN=Next Cut, OU=ERIVO, O=ERIVO, L=Chattogram, ST=Chattogram, C=BD"
+          base64 -w 0 nextcut-upload.jks > NEXTCUT_KEYSTORE_BASE64.txt
+          {
+            echo "GitHub Actions repository secrets to create:"
+            echo "NEXTCUT_KEYSTORE_BASE64 = complete contents of NEXTCUT_KEYSTORE_BASE64.txt"
+            echo "NEXTCUT_SIGNING_PASSWORD = $PASSWORD"
+            echo "Keep this file and password in a safe place. Never lose this signing key."
+          } > NEXTCUT_SIGNING_CREDENTIALS.txt
+      - name: Upload private signing setup files
+        uses: actions/upload-artifact@v4
+        with:
+          name: next-cut-signing-setup
+          path: |
+            NEXTCUT_KEYSTORE_BASE64.txt
+            NEXTCUT_SIGNING_CREDENTIALS.txt
+          retention-days: 7
