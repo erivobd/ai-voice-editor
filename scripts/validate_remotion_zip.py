@@ -31,7 +31,7 @@ def main():
             if not entries or len(entries) > MAX_FILES:
                 fail("ZIP must contain between 1 and 15,000 entries.")
             for info in entries:
-                name = info.filename.replace("\\\\", "/")
+                name = info.filename.replace("\\", "/")
                 path = pathlib.PurePosixPath(name)
                 mode = (info.external_attr >> 16) & 0o170000
                 if path.is_absolute() or ".." in path.parts or mode == 0o120000:
