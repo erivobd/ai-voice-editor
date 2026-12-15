@@ -89,17 +89,67 @@ jobs:
           cd "$PROJECT_ROOT"
           if [ -f package-lock.json ]; then npm ci --no-audit --no-fund; else npm install --no-audit --no-fund; fi
 
-      - name: Render MP4
+      - name: Render MP4 with live frame progress
+        env:
+          GH_TOKEN: ${{ github.token }}
+          JOB_DIR: ${{ steps.job.outputs.dir }}
+          MANIFEST: ${{ steps.job.outputs.manifest }}
         run: |
           PROJECT_ROOT="$(python3 -c 'import json;print(json.load(open("/tmp/nextcut-project-info"))["projectRoot"])')"
           ENTRY="$(python3 -c 'import json;print(json.load(open("/tmp/nextcut-project-info"))["entryPoint"])')"
           COMP="$(python3 -c 'import json;print(json.load(open("/tmp/nextcut-project-info"))["compositionId"])')"
           OUT="$(python3 -c 'import json;print(json.load(open("/tmp/nextcut-project-info"))["output"])')"
+          JOB_ID="$(python3 -c 'import json,os;print(json.load(open(os.environ["MANIFEST"]))["jobId"])')"
+          export PROJECT_ROOT ENTRY COMP OUT JOB_ID
+          cat > /tmp/nextcut-render.mjs <<'JS'
+          import { bundle } from "@remotion/bundler";
+          import { selectComposition, renderMedia } from "@remotion/renderer";
+          import path from "node:path";
+          import { execFileSync } from "node:child_process";
+          const api = "https://api.github.com/repos/erivobd/ai-voice-editor/contents";
+          const token = process.env.GH_TOKEN;
+          const progressPath = `.nextcut/jobs/${process.env.JOB_ID}/progress.json`;
+          async function publish(percent, phase, message, extra = {}) {
+            const payload = { percent, phase, message, updatedAt: new Date().toISOString(), ...extra };
+            const headers = { Authorization: `Bearer ${token}`, Accept: "application/vnd.github+json", "X-GitHub-Api-Version": "2022-11-28" };
+            const get = await fetch(`${api}/${progressPath}?ref=main`, { headers });
+            let sha;
+            if (get.ok) sha = (await get.json()).sha;
+            else if (get.status !== 404) throw new Error(`Progress read failed: ${get.status}`);
+            const put = await fetch(`${api}/${progressPath}`, {
+              method: "PUT", headers: { ...headers, "Content-Type": "application/json" },
+              body: JSON.stringify({ message: `Next Cut progress: ${phase} ${percent}%`, content: Buffer.from(JSON.stringify(payload)).toString("base64"), branch: "main", ...(sha ? { sha } : {}) })
+            });
+            if (!put.ok) throw new Error(`Progress publish failed: ${put.status} ${await put.text()}`);
+          }
+          const root = process.env.PROJECT_ROOT;
+          const entryPoint = path.resolve(root, process.env.ENTRY);
+          await publish(3, "Preparing", "Preparing project for rendering");
+          const serveUrl = await bundle({ entryPoint, onProgress: (p) => publish(Math.min(8, 3 + Math.floor(p * 5)), "Bundling", "Preparing video assets") });
+          const composition = await selectComposition({ serveUrl, id: process.env.COMP });
+          await publish(10, "Rendering", "Starting frame rendering", { renderedFrames: 0, totalFrames: composition.durationInFrames });
+          await renderMedia({
+            composition, serveUrl, codec: "h264",
+            outputLocation: path.resolve(process.env.GITHUB_WORKSPACE, process.env.OUT),
+            onProgress: ({ progress, renderedFrames, encodedFrames }) => {
+              const percent = Math.min(98, 10 + Math.floor(progress * 88));
+              publish(percent, "Rendering", `Rendering frames: ${renderedFrames ?? 0}/${composition.durationInFrames}`, {
+                renderedFrames: renderedFrames ?? 0, encodedFrames: encodedFrames ?? 0,
+                totalFrames: composition.durationInFrames
+              });
+            }
+          });
+          await publish(99, "Finalizing", "Finalizing MP4 output");
+          JS
           cd "$PROJECT_ROOT"
-          npx remotion render "$ENTRY" "$COMP" "$GITHUB_WORKSPACE/$OUT" --codec h264
+          node /tmp/nextcut-render.mjs
           test -s "$GITHUB_WORKSPACE/$OUT"
-
-      - name: Upload rendered MP4 artifact
+          python3 - <<'PY'
+          import json, os, pathlib
+          p = pathlib.Path(os.environ["MANIFEST"])
+          print("Completed progress-enabled render for", json.loads(p.read_text())["jobId"])
+          PY
+                - name: Upload rendered MP4 artifact
         uses: actions/upload-artifact@v4
         with:
           name: next-cut-mp4-${{ github.run_number }}
@@ -108,19 +158,21 @@ jobs:
           compression-level: 0
           retention-days: 7
 
-      - name: Remove uploaded source ZIP chunks from repository
+      - name: Publish render completion and clean source ZIP chunks
         if: always()
         env:
           JOB_DIR: ${{ steps.job.outputs.dir }}
           GH_TOKEN: ${{ github.token }}
         run: |
-          if [ -n "$JOB_DIR" ] && [ -d "$JOB_DIR" ]; then
+          if [ -n "$JOB_DIR" ]; then
             git config user.name "github-actions[bot]"
             git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
             git remote set-url origin "https://x-access-token:${GH_TOKEN}@github.com/${GITHUB_REPOSITORY}.git"
+            git fetch origin main
+            git reset --hard origin/main
             git rm -r --ignore-unmatch "$JOB_DIR"
             if ! git diff --cached --quiet; then
               git commit -m "chore(next-cut): clean submitted source job"
-              git push
+              git push origin HEAD:main
             fi
           fi
