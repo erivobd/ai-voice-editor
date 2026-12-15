@@ -133,6 +133,10 @@ private fun NextCutApp(context: Context, onDownloadUpdate: (AppReleaseUpdate) ->
     var githubBusy by remember { mutableStateOf(false) }
     var githubCode by remember { mutableStateOf<String?>(null) }
     var githubMessage by remember { mutableStateOf<String?>(null) }
+    var rendering by remember { mutableStateOf(false) }
+    var renderStatus by remember { mutableStateOf<String?>(null) }
+    var renderProgress by remember { mutableIntStateOf(0) }
+    var renderedFile by remember { mutableStateOf<String?>(null) }
     val dark = prefs?.get(KEY_DARK) ?: true
     val english = prefs?.get(KEY_ENGLISH) ?: false
 
@@ -208,6 +212,46 @@ private fun NextCutApp(context: Context, onDownloadUpdate: (AppReleaseUpdate) ->
                     when (target) {
                         0 -> HomePage(
                             english, dark, zipName, validation, validating,
+                            githubConnected = githubConnected, rendering = rendering,
+                            renderStatus = renderStatus, renderProgress = renderProgress,
+                            renderedFile = renderedFile,
+                            onStartRender = {
+                                val uri = zipUri
+                                val token = GitHubDeviceAuth.getToken(context)
+                                if (uri == null) {
+                                    renderStatus = if (english) "Choose a project ZIP first." else "আগে একটি ZIP নির্বাচন করো।"
+                                } else if (token == null) {
+                                    renderStatus = if (english) "Connect GitHub in Settings first." else "আগে Settings থেকে GitHub সংযুক্ত করো।"
+                                    page = 2
+                                } else if (!rendering) {
+                                    scope.launch {
+                                        rendering = true
+                                        renderedFile = null
+                                        renderProgress = 0
+                                        try {
+                                            renderStatus = if (english) "Uploading project ZIP to GitHub…" else "প্রজেক্ট ZIP GitHub-এ আপলোড হচ্ছে…"
+                                            val commitSha = GitHubRepositoryClient.uploadZip(context, uri, token) { uploaded, _ ->
+                                                renderProgress = uploaded
+                                                renderStatus = if (english) "Uploading ZIP chunks… ($uploaded)" else "ZIP আপলোড হচ্ছে… ($uploaded)"
+                                            }
+                                            val run = GitHubRepositoryClient.waitForRender(token, commitSha) { status ->
+                                                renderStatus = if (english) status else when {
+                                                    status.contains("queued") -> "রেন্ডার কাজের সারিতে আছে…"
+                                                    status.contains("Rendering") -> "GitHub-এ ভিডিও রেন্ডার হচ্ছে…"
+                                                    status.startsWith("Render success") -> "রেন্ডার সম্পন্ন!"
+                                                    else -> status
+                                                }
+                                            }
+                                            renderStatus = if (english) "Downloading rendered MP4…" else "তৈরি হওয়া MP4 ডাউনলোড হচ্ছে…"
+                                            val file = GitHubRepositoryClient.downloadRenderedMp4(context, token, run)
+                                            renderedFile = file.absolutePath
+                                            renderStatus = if (english) "Render complete! MP4 saved on your device." else "রেন্ডার সম্পন্ন! MP4 ফোনে সেভ হয়েছে।"
+                                        } catch (e: Exception) {
+                                            renderStatus = e.message ?: if (english) "Render failed." else "রেন্ডার ব্যর্থ হয়েছে।"
+                                        } finally { rendering = false }
+                                    }
+                                }
+                            },
                             onPick = { picker.launch(arrayOf("application/zip", "application/x-zip-compressed", "application/octet-stream")) },
                             onValidate = {
                                 val uri = zipUri ?: return@HomePage
@@ -444,7 +488,9 @@ private fun validateZip(context: Context, uri: Uri): String {
 @Composable
 private fun HomePage(
     english: Boolean, dark: Boolean, zipName: String?, validation: String?, validating: Boolean,
-    onPick: () -> Unit, onValidate: () -> Unit
+    onPick: () -> Unit, onValidate: () -> Unit,
+    githubConnected: Boolean, rendering: Boolean, renderStatus: String?, renderProgress: Int,
+    renderedFile: String?, onStartRender: () -> Unit
 ) {
     LazyColumn(
         Modifier.fillMaxSize().padding(horizontal = 20.dp),
@@ -538,6 +584,30 @@ private fun HomePage(
                         AnimatedVisibility(validation != null) {
                             Text(validation.orEmpty(), color = if (validation.orEmpty().startsWith("ZIP পরীক্ষা সফল")) Mint else Color(0xFFFF8E9C), fontSize = 11.sp, lineHeight = 16.sp)
                         }
+                        if (validation.orEmpty().startsWith("ZIP পরীক্ষা সফল")) {
+                            Spacer(Modifier.height(2.dp))
+                            Button(
+                                onClick = onStartRender, enabled = !rendering,
+                                modifier = Modifier.fillMaxWidth().height(52.dp),
+                                shape = RoundedCornerShape(17.dp),
+                                colors = ButtonDefaults.buttonColors(containerColor = Mint, contentColor = Color(0xFF06241B))
+                            ) {
+                                if (rendering) CircularProgressIndicator(Modifier.size(18.dp), color = Color(0xFF06241B), strokeWidth = 2.dp)
+                                else Icon(Icons.Rounded.CloudUpload, null)
+                                Spacer(Modifier.width(8.dp))
+                                Text(if (rendering) (if (english) "Rendering…" else "রেন্ডার হচ্ছে…") else (if (english) "Upload & Render MP4" else "আপলোড করে ভিডিও তৈরি করো"), fontWeight = FontWeight.Bold)
+                            }
+                            if (!githubConnected && !rendering) {
+                                Text(if (english) "Connect GitHub in Settings to start rendering." else "রেন্ডার শুরু করতে Settings থেকে GitHub সংযুক্ত করো।", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 10.sp)
+                            }
+                        }
+                        AnimatedVisibility(renderStatus != null) {
+                            Column(verticalArrangement = Arrangement.spacedBy(7.dp)) {
+                                Text(renderStatus.orEmpty(), color = if (renderedFile != null) Mint else MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 11.sp, lineHeight = 16.sp)
+                                if (rendering) LinearProgressIndicator(Modifier.fillMaxWidth(), color = ElectricBlue)
+                                if (renderedFile != null) Text(renderedFile.orEmpty(), color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 9.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                            }
+                        }
                     }
                 }
                 Spacer(Modifier.height(14.dp))
@@ -563,7 +633,7 @@ private fun HomePage(
                     Spacer(Modifier.width(10.dp))
                     Column {
                         Text(if (english) "A little note" else "ছোট্ট একটি কথা", fontWeight = FontWeight.Bold, fontSize = 13.sp)
-                        Text(if (english) "Render upload is not connected yet. This screen currently validates the ZIP locally." else "Render Upload এখনো সংযুক্ত হয়নি। আপাতত এই অ্যাপ ফোনেই ZIP ফাইল যাচাই করে।", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 10.sp, lineHeight = 15.sp)
+                        Text(if (english) "Your ZIP is validated on-device, then uploaded securely to GitHub Actions for cloud rendering." else "ZIP ফোনে যাচাই হওয়ার পর GitHub Actions-এ আপলোড হয় এবং ক্লাউডে ভিডিও রেন্ডার হয়।", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 10.sp, lineHeight = 15.sp)
                     }
                 }
             }
