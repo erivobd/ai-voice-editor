@@ -14,7 +14,7 @@ android {
         targetSdk = 35
         versionCode = (System.getenv("NEXTCUT_VERSION_CODE") ?: "2").toInt()
         versionName = System.getenv("NEXTCUT_VERSION_NAME") ?: "1.0.1"
-        buildConfigField("String", "GITHUB_CLIENT_ID", "\\"Ov23liCufqx9KYceoCoL\\"")
+        buildConfigField("String", "GITHUB_CLIENT_ID", "\"Ov23liCufqx9KYceoCoL\"")
     }
 
     signingConfigs {
