@@ -27,12 +27,33 @@ jobs:
         uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: '8.11.1'
-      - name: Build debug APK
+      - name: Build debug APK (testing only)
         run: gradle --no-daemon :android:app:assembleDebug
-      - name: Upload APK
+      - name: Prepare stable signing key
+        if: ${{ secrets.NEXTCUT_KEYSTORE_BASE64 != '' && secrets.NEXTCUT_STORE_PASSWORD != '' && secrets.NEXTCUT_KEY_ALIAS != '' && secrets.NEXTCUT_KEY_PASSWORD != '' }}
+        env:
+          NEXTCUT_KEYSTORE_BASE64: ${{ secrets.NEXTCUT_KEYSTORE_BASE64 }}
+        run: |
+          echo "$NEXTCUT_KEYSTORE_BASE64" | base64 --decode > android/app/upload-key.jks
+      - name: Build signed release APK
+        if: ${{ secrets.NEXTCUT_KEYSTORE_BASE64 != '' && secrets.NEXTCUT_STORE_PASSWORD != '' && secrets.NEXTCUT_KEY_ALIAS != '' && secrets.NEXTCUT_KEY_PASSWORD != '' }}
+        env:
+          NEXTCUT_STORE_PASSWORD: ${{ secrets.NEXTCUT_STORE_PASSWORD }}
+          NEXTCUT_KEY_ALIAS: ${{ secrets.NEXTCUT_KEY_ALIAS }}
+          NEXTCUT_KEY_PASSWORD: ${{ secrets.NEXTCUT_KEY_PASSWORD }}
+        run: gradle --no-daemon :android:app:assembleRelease
+      - name: Upload debug APK (testing only)
         uses: actions/upload-artifact@v4
         with:
-          name: next-cut-debug-apk
+          name: next-cut-debug-apk-testing-only
           path: android/app/build/outputs/apk/debug/app-debug.apk
           if-no-files-found: error
           retention-days: 14
+      - name: Upload signed release APK
+        if: ${{ secrets.NEXTCUT_KEYSTORE_BASE64 != '' && secrets.NEXTCUT_STORE_PASSWORD != '' && secrets.NEXTCUT_KEY_ALIAS != '' && secrets.NEXTCUT_KEY_PASSWORD != '' }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: next-cut-signed-release-apk
+          path: android/app/build/outputs/apk/release/app-release.apk
+          if-no-files-found: error
+          retention-days: 30
