@@ -4,7 +4,7 @@ import android.content.Context
 import android.net.Uri
 import android.os.Bundle
 import androidx.activity.ComponentActivity
-import androidx.activity.compose.enableEdgeToEdge
+import androidx.activity.enableEdgeToEdge
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.activity.result.contract.ActivityResultContracts
@@ -219,7 +219,7 @@ private fun validateZip(context: Context, uri: Uri): String {
                 val entry = entries.nextElement()
                 count++
                 if (count > 15000) return "ZIP-এ অতিরিক্ত ফাইল রয়েছে (১৫,০০০-এর বেশি)।"
-                val path = entry.name.replace('\\\\', '/')
+                val path = entry.name.replace('\\', '/')
                 if (path.startsWith("/") || path.split("/").any { it == ".." }) return "নিরাপত্তার কারণে ZIP বাতিল: অবৈধ ফাইল Path পাওয়া গেছে।"
                 if (!entry.isDirectory) {
                     total += entry.size.coerceAtLeast(0)
@@ -286,7 +286,7 @@ private fun HomePage(
                         Text(if (english) "Start your next\nmasterpiece." else "তৈরি করো তোমার\nপরবর্তী মাস্টারপিস।", fontSize = 23.sp, lineHeight = 27.sp, fontWeight = FontWeight.Bold)
                     }
                     Box(Modifier.size(74.dp).clip(RoundedCornerShape(24.dp)).background(Brush.linearGradient(listOf(Color(0x554D7DFF), Color(0x448D63F7)))), contentAlignment = Alignment.Center) {
-                        Icon(Icons.Rounded.MovieEdit, null, tint = Color(0xFFB8C9FF), modifier = Modifier.size(39.dp))
+                        Icon(Icons.Rounded.Movie, null, tint = Color(0xFFB8C9FF), modifier = Modifier.size(39.dp))
                     }
                 }
                 Spacer(Modifier.height(18.dp))
