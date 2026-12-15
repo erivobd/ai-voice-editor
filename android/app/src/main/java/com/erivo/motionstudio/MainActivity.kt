@@ -133,6 +133,7 @@ private fun NextCutApp(context: Context, onDownloadUpdate: (AppReleaseUpdate) ->
     var githubBusy by remember { mutableStateOf(false) }
     var githubCode by remember { mutableStateOf<String?>(null) }
     var githubMessage by remember { mutableStateOf<String?>(null) }
+    var githubExpiredDialog by remember { mutableStateOf(false) }
     var rendering by remember { mutableStateOf(false) }
     var renderStatus by remember { mutableStateOf<String?>(null) }
     var renderProgress by remember { mutableIntStateOf(0) }
@@ -152,7 +153,21 @@ private fun NextCutApp(context: Context, onDownloadUpdate: (AppReleaseUpdate) ->
         } finally { checkingUpdate = false }
     }
 
-    LaunchedEffect(Unit) { checkForUpdates(showUpToDate = false) }
+    LaunchedEffect(Unit) {
+        val savedToken = GitHubDeviceAuth.getToken(context)
+        if (savedToken != null) {
+            when (GitHubDeviceAuth.validateToken(savedToken)) {
+                false -> {
+                    GitHubDeviceAuth.clearToken(context)
+                    githubConnected = false
+                    githubExpiredDialog = true
+                    githubMessage = if (english) "Your GitHub authorization has expired or was revoked." else "GitHub অনুমতি বাতিল হয়েছে বা Token আর কাজ করছে না।"
+                }
+                else -> githubConnected = true
+            }
+        }
+        checkForUpdates(showUpToDate = false)
+    }
 
     val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         if (uri != null) {
@@ -215,6 +230,11 @@ private fun NextCutApp(context: Context, onDownloadUpdate: (AppReleaseUpdate) ->
                             githubConnected = githubConnected, rendering = rendering,
                             renderStatus = renderStatus, renderProgress = renderProgress,
                             renderedFile = renderedFile,
+                            onCopyPrompt = {
+                                val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager
+                                clipboard.setPrimaryClip(android.content.ClipData.newPlainText("Next Cut Gemini Master Prompt", GeminiMasterPrompt.text))
+                                Toast.makeText(context, if (english) "Gemini Master Prompt copied" else "Gemini Master Prompt কপি হয়েছে", Toast.LENGTH_SHORT).show()
+                            },
                             onStartRender = {
                                 val uri = zipUri
                                 val token = GitHubDeviceAuth.getToken(context)
@@ -229,6 +249,13 @@ private fun NextCutApp(context: Context, onDownloadUpdate: (AppReleaseUpdate) ->
                                         renderedFile = null
                                         renderProgress = 0
                                         try {
+                                            if (GitHubDeviceAuth.validateToken(token) == false) {
+                                                GitHubDeviceAuth.clearToken(context)
+                                                githubConnected = false
+                                                githubExpiredDialog = true
+                                                githubMessage = if (english) "GitHub authorization expired. Please connect again." else "GitHub Token আর কার্যকর নেই। আবার সংযুক্ত করো।"
+                                                return@launch
+                                            }
                                             renderStatus = if (english) "Uploading project ZIP to GitHub…" else "প্রজেক্ট ZIP GitHub-এ আপলোড হচ্ছে…"
                                             val commitSha = GitHubRepositoryClient.uploadZip(context, uri, token) { uploaded, _ ->
                                                 renderProgress = uploaded
@@ -247,6 +274,12 @@ private fun NextCutApp(context: Context, onDownloadUpdate: (AppReleaseUpdate) ->
                                             renderedFile = file.absolutePath
                                             renderStatus = if (english) "Render complete! MP4 saved on your device." else "রেন্ডার সম্পন্ন! MP4 ফোনে সেভ হয়েছে।"
                                         } catch (e: Exception) {
+                                            if (e.message.orEmpty().contains("401") || e.message.orEmpty().contains("Bad credentials", ignoreCase = true)) {
+                                                GitHubDeviceAuth.clearToken(context)
+                                                githubConnected = false
+                                                githubExpiredDialog = true
+                                                githubMessage = if (english) "GitHub authorization expired. Please connect again." else "GitHub Token আর কার্যকর নেই। আবার সংযুক্ত করো।"
+                                            }
                                             renderStatus = e.message ?: if (english) "Render failed." else "রেন্ডার ব্যর্থ হয়েছে।"
                                         } finally { rendering = false }
                                     }
@@ -308,6 +341,15 @@ private fun NextCutApp(context: Context, onDownloadUpdate: (AppReleaseUpdate) ->
                         )
                     }
                 }
+            }
+            if (githubExpiredDialog) {
+                AlertDialog(
+                    onDismissRequest = { githubExpiredDialog = false },
+                    title = { Text(if (english) "GitHub connection needed" else "GitHub আবার সংযুক্ত করতে হবে") },
+                    text = { Text(if (english) "Your saved GitHub authorization is no longer valid. Reconnect once to continue rendering." else "তোমার GitHub অনুমতি আর কার্যকর নেই। রেন্ডার চালিয়ে যেতে GitHub আবার সংযুক্ত করো।") },
+                    confirmButton = { TextButton(onClick = { githubExpiredDialog = false; page = 2 }) { Text(if (english) "Reconnect" else "আবার সংযুক্ত করো") } },
+                    dismissButton = { TextButton(onClick = { githubExpiredDialog = false }) { Text(if (english) "Later" else "পরে") } }
+                )
             }
             if (updateDialog && updateInfo != null) {
                 AlertDialog(
@@ -490,7 +532,7 @@ private fun HomePage(
     english: Boolean, dark: Boolean, zipName: String?, validation: String?, validating: Boolean,
     onPick: () -> Unit, onValidate: () -> Unit,
     githubConnected: Boolean, rendering: Boolean, renderStatus: String?, renderProgress: Int,
-    renderedFile: String?, onStartRender: () -> Unit
+    renderedFile: String?, onCopyPrompt: () -> Unit, onStartRender: () -> Unit
 ) {
     LazyColumn(
         Modifier.fillMaxSize().padding(horizontal = 20.dp),
@@ -537,6 +579,28 @@ private fun HomePage(
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
                     MiniInfoChip(Icons.Rounded.FolderZip, if (english) "Remotion ZIP" else "Remotion ZIP")
                     MiniInfoChip(Icons.Rounded.FactCheck, if (english) "Project check" else "প্রজেক্ট যাচাই")
+                }
+            }
+        }
+        item {
+            GlassPanel(Modifier.fillMaxWidth(), radius = 24) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Box(Modifier.size(42.dp).clip(RoundedCornerShape(14.dp)).background(Color(0x263F7BFF)), contentAlignment = Alignment.Center) {
+                        Icon(Icons.Rounded.AutoAwesome, null, tint = Violet, modifier = Modifier.size(23.dp))
+                    }
+                    Spacer(Modifier.width(11.dp))
+                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                        Text(if (english) "GEMINI MASTER PROMPT" else "GEMINI মাস্টার প্রম্পট", color = Violet, fontSize = 10.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.2.sp)
+                        Text(if (english) "Build a complete documentary ZIP" else "সম্পূর্ণ ডকুমেন্টারি ZIP তৈরি করার নির্দেশনা", fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
+                    }
+                }
+                Spacer(Modifier.height(10.dp))
+                Text(if (english) "Copy the ready-made prompt and paste it into Gemini whenever you create a new project." else "নতুন ভিডিও প্রজেক্ট তৈরির সময় যেকোনো দিন এখান থেকে পুরো Prompt কপি করে Gemini-তে পেস্ট করো।", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 11.sp, lineHeight = 16.sp)
+                Spacer(Modifier.height(12.dp))
+                Button(onClick = onCopyPrompt, modifier = Modifier.fillMaxWidth().height(48.dp), shape = RoundedCornerShape(15.dp), colors = ButtonDefaults.buttonColors(containerColor = Violet)) {
+                    Icon(Icons.Rounded.ContentCopy, null)
+                    Spacer(Modifier.width(8.dp))
+                    Text(if (english) "Copy Gemini Master Prompt" else "Gemini Master Prompt কপি করো", fontWeight = FontWeight.Bold)
                 }
             }
         }
@@ -741,6 +805,7 @@ private fun SettingsPage(
             }
         }
         item {
+            if (!githubConnected) {
             GlassPanel(Modifier.fillMaxWidth()) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Box(Modifier.size(42.dp).clip(RoundedCornerShape(13.dp)).background(Color(0xFF172B20)), contentAlignment = Alignment.Center) {
@@ -781,6 +846,7 @@ private fun SettingsPage(
                 AnimatedVisibility(githubMessage != null) {
                     Text(githubMessage.orEmpty(), color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 10.sp, lineHeight = 15.sp, modifier = Modifier.padding(top = 9.dp))
                 }
+            }
             }
         }
         item {
