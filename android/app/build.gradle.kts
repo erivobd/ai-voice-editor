@@ -19,9 +19,9 @@ android {
     signingConfigs {
         create("release") {
             storeFile = file("upload-key.jks")
-            storePassword = System.getenv("NEXTCUT_STORE_PASSWORD") ?: ""
-            keyAlias = System.getenv("NEXTCUT_KEY_ALIAS") ?: ""
-            keyPassword = System.getenv("NEXTCUT_KEY_PASSWORD") ?: ""
+            storePassword = System.getenv("NEXTCUT_SIGNING_PASSWORD") ?: ""
+            keyAlias = "nextcut-upload"
+            keyPassword = System.getenv("NEXTCUT_SIGNING_PASSWORD") ?: ""
         }
     }
 
