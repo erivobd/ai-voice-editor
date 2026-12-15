@@ -45,3 +45,17 @@ The repository now includes a manual FFmpeg render workflow:
 Put a Gemini-produced project in `render-input/` using the documented `scene_plan.json`, narration audio, images and optional SRT. Then open **Actions → ERIVO FFmpeg MP4 Render → Run workflow**. When it finishes, download the MP4 from the workflow artifact.
 
 **Current status:** this adds the repository-side FFmpeg renderer and manual Actions run. The existing web app is not yet wired to upload project assets, start Actions, show live workflow progress, or download the MP4 inside the app. That next integration needs a server-side GitHub token configured as a deployment secret. Do not expose that token in frontend code.
+
+
+## Next Cut Android and Remotion workflow
+
+The native Android app is named **Next Cut**. The latest verified debug APK is built by the **Build Next Cut Android APK** workflow.
+
+A separate **Next Cut Remotion ZIP Render** workflow is now available:
+1. Build a Remotion ZIP using the instructions in `prompts/GEMINI-NEXT-CUT-PROJECT-BUILDER.md`.
+2. Ensure the ZIP includes `next-cut.project.json` as described in `remotion-contract/NEXT-CUT-PROJECT-FORMAT.md`.
+3. Host the ZIP at a temporary HTTPS download URL.
+4. Open GitHub Actions → **Next Cut Remotion ZIP Render** → **Run workflow**, then provide the HTTPS URL.
+5. Download the `next-cut-mp4-…` artifact after the run succeeds.
+
+The Android app does not yet connect to this workflow. A secure upload gateway, job tracking, artifact proxy, and Android background upload integration are still required. Keep GitHub credentials on the server; never add a GitHub token to the APK.
