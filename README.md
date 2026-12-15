@@ -59,3 +59,12 @@ A separate **Next Cut Remotion ZIP Render** workflow is now available:
 5. Download the `next-cut-mp4-…` artifact after the run succeeds.
 
 The Android app does not yet connect to this workflow. A secure upload gateway, job tracking, artifact proxy, and Android background upload integration are still required. Keep GitHub credentials on the server; never add a GitHub token to the APK.
+
+
+## GitHub-only Next Cut render flow
+
+Next Cut's planned production flow uses this repository and GitHub Actions only; it does not require Render, Firebase, or a separate hosting server.
+
+The workflow `Next Cut GitHub ZIP Render` starts when the app commits `.nextcut/jobs/<job-id>/job.json`. The client must upload all ZIP chunks first and commit this manifest last. The workflow reassembles and SHA-256-checks the ZIP, validates the Remotion project, renders MP4, and publishes a 7-day Actions artifact. Source chunks are removed after the workflow finishes.
+
+The Android upload client is not yet connected. It needs a user-authorized fine-grained GitHub token scoped to this repository (Contents read/write and Actions read), stored encrypted on the device. Never paste a token into source code, commit it, or bake it into the APK.
