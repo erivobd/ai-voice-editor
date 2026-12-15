@@ -1,0 +1,72 @@
+name: ERIVO FFmpeg MP4 Render
+
+on:
+  workflow_dispatch:
+    inputs:
+      project_dir:
+        description: "Repository folder containing scene_plan.json and assets"
+        required: true
+        default: "render-input"
+        type: string
+      output_name:
+        description: "Output MP4 filename (without path)"
+        required: true
+        default: "erivo-documentary.mp4"
+        type: string
+      fps:
+        description: "Output frame rate"
+        required: true
+        default: "30"
+        type: choice
+        options:
+          - "24"
+          - "25"
+          - "30"
+          - "60"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: erivo-render-${{ github.run_id }}
+  cancel-in-progress: false
+
+jobs:
+  render:
+    name: Render MP4 with FFmpeg
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    steps:
+      - name: Checkout project
+        uses: actions/checkout@v4
+
+      - name: Install FFmpeg
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y ffmpeg python3
+          ffmpeg -version
+          ffprobe -version
+
+      - name: Validate project inputs
+        env:
+          PROJECT_DIR: ${{ inputs.project_dir }}
+        run: |
+          python3 scripts/render_ffmpeg.py validate "$PROJECT_DIR"
+
+      - name: Render documentary MP4
+        env:
+          PROJECT_DIR: ${{ inputs.project_dir }}
+          OUTPUT_NAME: ${{ inputs.output_name }}
+          FPS: ${{ inputs.fps }}
+        run: |
+          mkdir -p rendered
+          python3 scripts/render_ffmpeg.py render "$PROJECT_DIR" "rendered/$OUTPUT_NAME" "$FPS"
+
+      - name: Upload final MP4
+        uses: actions/upload-artifact@v4
+        with:
+          name: erivo-mp4-${{ github.run_number }}
+          path: rendered/*.mp4
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 7
