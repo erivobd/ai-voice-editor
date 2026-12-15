@@ -314,41 +314,91 @@ private fun GlassBottomBar(page: Int, dark: Boolean, english: Boolean, onSelect:
 private fun validateZip(context: Context, uri: Uri): String {
     val temp = File(context.cacheDir, "nextcut-check-${System.currentTimeMillis()}.zip")
     return try {
-        context.contentResolver.openInputStream(uri)?.use { input -> temp.outputStream().use { output -> input.copyTo(output) } } ?: return "ফাইলটি পড়া যায়নি।"
+        context.contentResolver.openInputStream(uri)?.use { input ->
+            temp.outputStream().use { output -> input.copyTo(output) }
+        } ?: return "ফাইলটি পড়া যায়নি।"
+
         if (temp.length() == 0L) return "ZIP ফাইলটি খালি।"
         if (temp.length() > 500L * 1024 * 1024) return "ZIP 500 MB-এর বেশি। ছোট ZIP ব্যবহার করো।"
+
         ZipFile(temp).use { zip ->
             val entries = zip.entries()
+            val names = linkedSetOf<String>()
             var count = 0
             var total = 0L
-            var hasPackage = false
-            var hasSource = false
+
             while (entries.hasMoreElements()) {
                 val entry = entries.nextElement()
                 count++
                 if (count > 15000) return "ZIP-এ অতিরিক্ত ফাইল রয়েছে (১৫,০০০-এর বেশি)।"
-                val path = entry.name.replace('\\', '/')
-                if (path.startsWith("/") || path.split("/").any { it == ".." }) return "নিরাপত্তার কারণে ZIP বাতিল: অবৈধ ফাইল Path পাওয়া গেছে।"
+
+                val path = entry.name.replace('\\\\', '/')
+                val segments = path.split('/').filter { it.isNotEmpty() }
+                if (path.startsWith("/") || path.startsWith("\\\\") ||
+                    segments.any { it == ".." } || segments.any { it.contains(':') }) {
+                    return "নিরাপত্তার কারণে ZIP বাতিল: অবৈধ ফাইল Path পাওয়া গেছে।"
+                }
+                names.add(path)
+
                 if (!entry.isDirectory) {
                     total += entry.size.coerceAtLeast(0)
                     if (total > 2L * 1024 * 1024 * 1024) return "ZIP Extract করলে 2 GB-এর বেশি হবে।"
-                    if (path.endsWith("package.json")) {
-                        val text = zip.getInputStream(entry).bufferedReader().use { it.readText().take(300_000) }
-                        if (text.contains("remotion")) hasPackage = true
-                    }
-                    if (path.contains("src/") || path.endsWith("Root.tsx") || path.endsWith("Root.jsx")) hasSource = true
                 }
             }
-            when {
-                count == 0 -> "ZIP-এর মধ্যে কোনো ফাইল নেই।"
-                !hasPackage -> "ZIP খোলা গেছে, কিন্তু Remotion dependency-সহ package.json পাওয়া যায়নি।"
-                !hasSource -> "Remotion Source/Composition ফাইল পাওয়া যায়নি।"
-                else -> "ZIP পরীক্ষা সফল: ${count}টি Entry পাওয়া গেছে। Remotion Project-এর প্রাথমিক কাঠামো ঠিক আছে।"
+
+            if (count == 0) return "ZIP-এর মধ্যে কোনো ফাইল নেই।"
+
+            val firstSegments = names.filter { it.isNotBlank() }.map { it.substringBefore('/') }.distinct()
+            val hasSingleFolder = firstSegments.size == 1 && names.any { it.startsWith("${firstSegments.first()}/") }
+            val root = if (hasSingleFolder && "${firstSegments.first()}/package.json" in names) "${firstSegments.first()}/" else ""
+
+            val packagePath = root + "package.json"
+            val contractPath = root + "next-cut.project.json"
+            if (packagePath !in names) return "প্রজেক্টের Root-এ package.json পাওয়া যায়নি।"
+            if (contractPath !in names) return "next-cut.project.json পাওয়া যায়নি। Gemini Builder Prompt দিয়ে ZIP তৈরি করো।"
+
+            val packageText = zip.getInputStream(zip.getEntry(packagePath)).bufferedReader().use { it.readText().take(300_000) }
+            val contractText = zip.getInputStream(zip.getEntry(contractPath)).bufferedReader().use { it.readText().take(100_000) }
+            val packageJson = org.json.JSONObject(packageText)
+            val contract = org.json.JSONObject(contractText)
+
+            val dependencies = org.json.JSONObject().apply {
+                packageJson.optJSONObject("dependencies")?.let { source ->
+                    source.keys().forEach { key -> put(key, source.opt(key)) }
+                }
+                packageJson.optJSONObject("devDependencies")?.let { source ->
+                    source.keys().forEach { key -> put(key, source.opt(key)) }
+                }
             }
+            if (!dependencies.has("remotion") || !dependencies.has("@remotion/cli")) {
+                return "package.json-এ remotion এবং @remotion/cli dependency দুটোই থাকতে হবে।"
+            }
+
+            val entryPoint = contract.optString("entryPoint")
+            val compositionId = contract.optString("compositionId")
+            val outputName = contract.optString("output", "next-cut.mp4")
+            if (entryPoint.isBlank() || compositionId.isBlank()) {
+                return "Project config-এ entryPoint এবং compositionId দিতে হবে।"
+            }
+            val safeEntry = entryPoint.replace('\\\\', '/')
+            if (safeEntry.startsWith("/") || safeEntry.split('/').any { it == ".." } ||
+                root + safeEntry !in names) {
+                return "Project config-এর entryPoint ফাইলটি ZIP-এর মধ্যে পাওয়া যায়নি।"
+            }
+            if (!outputName.endsWith(".mp4", ignoreCase = true) ||
+                outputName.contains('/') || outputName.contains('\\\\') || outputName == "." || outputName == "..") {
+                return "Output filename অবশ্যই একটি সাধারণ MP4 ফাইলের নাম হতে হবে।"
+            }
+
+            "ZIP পরীক্ষা সফল: ${count}টি ফাইল পাওয়া গেছে। Remotion config, dependency এবং entry point যাচাই হয়েছে।"
         }
+    } catch (_: org.json.JSONException) {
+        "Project-এর package.json অথবা next-cut.project.json সঠিক JSON নয়।"
     } catch (_: Exception) {
         "ZIP ফাইলটি পড়া যাচ্ছে না বা ফাইলটি ক্ষতিগ্রস্ত।"
-    } finally { temp.delete() }
+    } finally {
+        temp.delete()
+    }
 }
 
 @Composable
@@ -399,8 +449,8 @@ private fun HomePage(
                 }
                 Spacer(Modifier.height(18.dp))
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-                    MiniInfoChip(Icons.Rounded.Hd, "HD / 4K")
-                    MiniInfoChip(Icons.Rounded.Speed, if (english) "Fast render" else "দ্রুত রেন্ডার")
+                    MiniInfoChip(Icons.Rounded.FolderZip, if (english) "Remotion ZIP" else "Remotion ZIP")
+                    MiniInfoChip(Icons.Rounded.FactCheck, if (english) "Project check" else "প্রজেক্ট যাচাই")
                 }
             }
         }
