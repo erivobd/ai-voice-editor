@@ -1,12 +1,9 @@
 package com.erivo.motionstudio
 
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.FastOutSlowInEasing
-import androidx.compose.animation.core.RepeatMode
-import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.infiniteRepeatable
-import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.expandVertically
@@ -97,23 +94,26 @@ fun RenderCompleteScreen(fileName: String, onDownload: () -> Unit, modifier: Mod
 
 @Composable
 private fun CelebrationConfetti(modifier: Modifier = Modifier) {
-    val transition = rememberInfiniteTransition(label = "celebration")
-    val progress by transition.animateFloat(
-        initialValue = 0f, targetValue = 1f,
-        animationSpec = infiniteRepeatable(tween(1900, easing = FastOutSlowInEasing), RepeatMode.Restart),
-        label = "confettiFall"
-    )
+    val progress = remember { Animatable(0f) }
+    LaunchedEffect(Unit) {
+        progress.animateTo(1f, animationSpec = tween(2800, easing = FastOutSlowInEasing))
+    }
     val colors = listOf(SuccessBlue, SuccessViolet, SuccessMint, Color(0xFFFFC857), Color(0xFFFF78A8))
     Canvas(modifier) {
-        for (i in 0 until 36) {
+        for (i in 0 until 42) {
             val seed = i * 137.5 * PI / 180.0
             val startX = (0.5 + 0.46 * sin(seed)).toFloat() * size.width
             val phase = (i % 9) / 9f
-            val fall = (progress + phase) % 1f
-            val x = (startX + sin(progress * 6.28f + i) * 24f).coerceIn(0f, size.width)
+            val fall = (progress.value + phase).coerceAtMost(1f)
+            val x = (startX + sin(progress.value * 6.28f + i) * 24f).coerceIn(0f, size.width)
             val y = fall * size.height
-            rotate(i * 31f, pivot = Offset(x, y)) {
-                drawRoundRect(colors[i % colors.size].copy(alpha = 0.9f - fall * 0.45f), Offset(x, y), Size(7f, 13f))
+            val alpha = (1f - progress.value).coerceIn(0f, 1f)
+            rotate(i * 31f + progress.value * 220f, pivot = Offset(x, y)) {
+                drawRoundRect(
+                    colors[i % colors.size].copy(alpha = alpha),
+                    Offset(x, y),
+                    Size(7f, 13f)
+                )
             }
         }
     }
