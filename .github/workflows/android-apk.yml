@@ -41,6 +41,17 @@ jobs:
             echo "$NEXTCUT_KEYSTORE_BASE64" | base64 --decode > android/app/upload-key.jks
             echo "available=true" >> "$GITHUB_OUTPUT"
           fi
+      - name: Verify signing keystore
+        if: steps.signing.outputs.available == 'true'
+        env:
+          NEXTCUT_SIGNING_PASSWORD: ${{ secrets.NEXTCUT_SIGNING_PASSWORD }}
+        run: |
+          if [ -z "$NEXTCUT_SIGNING_PASSWORD" ]; then
+            echo "::error::NEXTCUT_SIGNING_PASSWORD secret is empty."
+            exit 1
+          fi
+          keytool -list -keystore android/app/upload-key.jks -storepass "$NEXTCUT_SIGNING_PASSWORD" -alias nextcut-upload > /dev/null
+          echo "Signing keystore and password verified."
       - name: Build signed release APK
         if: steps.signing.outputs.available == 'true'
         env:
