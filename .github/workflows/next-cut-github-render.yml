@@ -23,6 +23,7 @@ jobs:
         with:
           ref: ${{ github.sha }}
           fetch-depth: 1
+          persist-credentials: false
 
       - name: Find submitted job
         id: job
@@ -106,6 +107,7 @@ jobs:
           if [ -n "$JOB_DIR" ] && [ -d "$JOB_DIR" ]; then
             git config user.name "github-actions[bot]"
             git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+            git remote set-url origin "https://x-access-token:${GH_TOKEN}@github.com/${GITHUB_REPOSITORY}.git"
             git rm -r --ignore-unmatch "$JOB_DIR"
             if ! git diff --cached --quiet; then
               git commit -m "chore(next-cut): clean submitted source job"
