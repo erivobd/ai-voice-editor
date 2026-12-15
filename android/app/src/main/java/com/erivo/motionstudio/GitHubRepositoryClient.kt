@@ -154,7 +154,7 @@ object GitHubRepositoryClient {
             http.newCall(req).execute().use { response ->
                 if (!response.isSuccessful) return null
                 val file = JSONObject(response.body?.string().orEmpty())
-                val encoded = file.optString("content").replace("\\n", "")
+                val encoded = file.optString("content").replace("\n", "")
                 if (encoded.isBlank()) null
                 else JSONObject(String(Base64.decode(encoded, Base64.DEFAULT), Charsets.UTF_8))
             }
