@@ -156,7 +156,10 @@ jobs:
           test -s "$GITHUB_WORKSPACE/$OUT"
           python3 - <<'PY'
           import json, os, pathlib
-          p = pathlib.Path(os.environ["MANIFEST"])
+          manifest = pathlib.Path(os.environ["GITHUB_WORKSPACE"]) / os.environ["MANIFEST"]
+          p = manifest.resolve()
+          if not p.is_file():
+              raise SystemExit(f"Job manifest missing after render: {p}")
           print("Completed progress-enabled render for", json.loads(p.read_text())["jobId"])
           PY
       - name: Upload rendered MP4 artifact
