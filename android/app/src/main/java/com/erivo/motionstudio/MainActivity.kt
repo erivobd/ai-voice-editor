@@ -60,7 +60,7 @@ import androidx.work.ExistingWorkPolicy
 import androidx.work.OneTimeWorkRequestBuilder
 import androidx.work.WorkInfo
 import androidx.work.WorkManager
-import androidx.work.getWorkInfosForUniqueWorkFlow
+import androidx.compose.runtime.livedata.observeAsState
 import androidx.work.workDataOf
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -140,7 +140,7 @@ private fun NextCutApp(context: Context, onDownloadUpdate: (AppReleaseUpdate) ->
     var githubCode by remember { mutableStateOf<String?>(null) }
     var githubMessage by remember { mutableStateOf<String?>(null) }
     var githubExpiredDialog by remember { mutableStateOf(false) }
-    val workInfos by WorkManager.getInstance(context).getWorkInfosForUniqueWorkFlow(NextCutRenderWorker.UNIQUE_WORK_NAME).collectAsState(initial = emptyList())
+    val workInfos by WorkManager.getInstance(context).getWorkInfosForUniqueWorkLiveData(NextCutRenderWorker.UNIQUE_WORK_NAME).observeAsState(emptyList())
     val renderWork = workInfos.firstOrNull()
     val rendering = renderWork?.state == WorkInfo.State.RUNNING || renderWork?.state == WorkInfo.State.ENQUEUED || renderWork?.state == WorkInfo.State.BLOCKED
     val renderProgress = if (renderWork?.state == WorkInfo.State.SUCCEEDED) 100 else renderWork?.progress?.getInt("progress", 0) ?: 0
