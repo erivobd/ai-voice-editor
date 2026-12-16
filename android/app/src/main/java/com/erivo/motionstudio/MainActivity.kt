@@ -146,7 +146,7 @@ private fun NextCutApp(context: Context, onDownloadUpdate: (AppReleaseUpdate) ->
     val renderProgress = if (renderWork?.state == WorkInfo.State.SUCCEEDED) 100 else renderWork?.progress?.getInt("progress", 0) ?: 0
     val renderStatus = when (renderWork?.state) {
         WorkInfo.State.SUCCEEDED -> renderWork?.outputData?.getString("status") ?: "Render complete!"
-        WorkInfo.State.FAILED -> renderWork.outputData.getString("status") ?: "Render failed."
+        WorkInfo.State.FAILED -> renderWork?.outputData?.getString("status") ?: "Render failed."
         WorkInfo.State.CANCELLED -> "Render cancelled."
         WorkInfo.State.RUNNING -> renderWork?.progress?.getString("status") ?: "Cloud render is running…"
         WorkInfo.State.ENQUEUED -> "Render is queued and will start automatically…"
