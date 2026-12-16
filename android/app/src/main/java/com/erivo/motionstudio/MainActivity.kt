@@ -140,8 +140,13 @@ private fun NextCutApp(context: Context, onDownloadUpdate: (AppReleaseUpdate) ->
     var githubCode by remember { mutableStateOf<String?>(null) }
     var githubMessage by remember { mutableStateOf<String?>(null) }
     var githubExpiredDialog by remember { mutableStateOf(false) }
-    val workInfos by WorkManager.getInstance(context).getWorkInfosForUniqueWorkLiveData(NextCutRenderWorker.UNIQUE_WORK_NAME).observeAsState(emptyList())
-    val renderWork = workInfos.firstOrNull()
+    val renderPrefs = remember { context.getSharedPreferences("nextcut_render_state", Context.MODE_PRIVATE) }
+    var renderWorkId by remember { mutableStateOf(renderPrefs.getString("last_work_id", null)) }
+    val renderWorkLiveData = remember(renderWorkId) {
+        renderWorkId?.let { runCatching { java.util.UUID.fromString(it) }.getOrNull() }
+            ?.let { WorkManager.getInstance(context).getWorkInfoByIdLiveData(it) }
+    }
+    val renderWork by (renderWorkLiveData?.observeAsState() ?: remember { mutableStateOf<WorkInfo?>(null) })
     val rendering = renderWork?.state == WorkInfo.State.RUNNING || renderWork?.state == WorkInfo.State.ENQUEUED || renderWork?.state == WorkInfo.State.BLOCKED
     val renderProgress = if (renderWork?.state == WorkInfo.State.SUCCEEDED) 100 else renderWork?.progress?.getInt("progress", 0) ?: 0
     val renderStatus = when (renderWork?.state) {
@@ -267,6 +272,8 @@ private fun NextCutApp(context: Context, onDownloadUpdate: (AppReleaseUpdate) ->
                                         .addTag(NextCutRenderWorker.TAG)
                                         .build()
                                     WorkManager.getInstance(context).enqueueUniqueWork(NextCutRenderWorker.UNIQUE_WORK_NAME, ExistingWorkPolicy.KEEP, request)
+                                    renderPrefs.edit().putString("last_work_id", request.id.toString()).apply()
+                                    renderWorkId = request.id.toString()
                                     page = 2
                                 }
                             },
