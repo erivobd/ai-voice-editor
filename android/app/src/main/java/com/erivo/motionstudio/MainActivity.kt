@@ -56,6 +56,12 @@ import androidx.compose.ui.unit.sp
 import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.preferencesDataStore
+import androidx.work.ExistingWorkPolicy
+import androidx.work.OneTimeWorkRequestBuilder
+import androidx.work.WorkInfo
+import androidx.work.WorkManager
+import androidx.work.getWorkInfosForUniqueWorkFlow
+import androidx.work.workDataOf
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -134,10 +140,20 @@ private fun NextCutApp(context: Context, onDownloadUpdate: (AppReleaseUpdate) ->
     var githubCode by remember { mutableStateOf<String?>(null) }
     var githubMessage by remember { mutableStateOf<String?>(null) }
     var githubExpiredDialog by remember { mutableStateOf(false) }
-    var rendering by remember { mutableStateOf(false) }
-    var renderStatus by remember { mutableStateOf<String?>(null) }
-    var renderProgress by remember { mutableIntStateOf(0) }
-    var renderedFile by remember { mutableStateOf<String?>(null) }
+    val workInfos by WorkManager.getInstance(context).getWorkInfosForUniqueWorkFlow(NextCutRenderWorker.UNIQUE_WORK_NAME).collectAsState(initial = emptyList())
+    val renderWork = workInfos.firstOrNull()
+    val rendering = renderWork?.state == WorkInfo.State.RUNNING || renderWork?.state == WorkInfo.State.ENQUEUED || renderWork?.state == WorkInfo.State.BLOCKED
+    val renderProgress = if (renderWork?.state == WorkInfo.State.SUCCEEDED) 100 else renderWork?.progress?.getInt("progress", 0) ?: 0
+    val renderStatus = when (renderWork?.state) {
+        WorkInfo.State.SUCCEEDED -> renderWork.outputData.getString("status") ?: "Render complete!"
+        WorkInfo.State.FAILED -> renderWork.outputData.getString("status") ?: "Render failed."
+        WorkInfo.State.CANCELLED -> "Render cancelled."
+        WorkInfo.State.RUNNING -> renderWork.progress.getString("status") ?: "Cloud render is running…"
+        WorkInfo.State.ENQUEUED -> "Render is queued and will start automatically…"
+        WorkInfo.State.BLOCKED -> "Render is waiting to start…"
+        else -> null
+    }
+    val renderedFile = renderWork?.outputData?.getString("file_path")
     val dark = prefs?.get(KEY_DARK) ?: true
     val english = prefs?.get(KEY_ENGLISH) ?: false
 
@@ -235,75 +251,23 @@ private fun NextCutApp(context: Context, onDownloadUpdate: (AppReleaseUpdate) ->
                             githubConnected = githubConnected, rendering = rendering,
                             renderStatus = renderStatus, renderProgress = renderProgress,
                             renderedFile = renderedFile,
-                            onCopyPrompt = {
-                                val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager
-                                clipboard.setPrimaryClip(android.content.ClipData.newPlainText("Next Cut Gemini Master Prompt", GeminiMasterPrompt.text))
-                                Toast.makeText(context, if (english) "Gemini Master Prompt copied" else "Gemini Master Prompt কপি হয়েছে", Toast.LENGTH_SHORT).show()
-                            },
                             onStartRender = {
                                 val uri = zipUri
                                 val token = GitHubDeviceAuth.getToken(context)
                                 if (uri == null) {
-                                    renderStatus = if (english) "Choose a project ZIP first." else "আগে একটি ZIP নির্বাচন করো।"
+                                    Toast.makeText(context, if (english) "Choose a project ZIP first." else "আগে একটি ZIP নির্বাচন করো।", Toast.LENGTH_SHORT).show()
                                 } else if (token == null) {
-                                    renderStatus = if (english) "Connect GitHub in Settings first." else "আগে Settings থেকে GitHub সংযুক্ত করো।"
+                                    Toast.makeText(context, if (english) "Connect GitHub in Settings first." else "আগে Settings থেকে GitHub সংযুক্ত করো।", Toast.LENGTH_SHORT).show()
+                                    page = 4
+                                } else if (rendering) {
                                     page = 2
-                                } else if (!rendering) {
-                                    scope.launch {
-                                        rendering = true
-                                        renderedFile = null
-                                        renderProgress = 0
-                                        try {
-                                            if (GitHubDeviceAuth.validateToken(token) == false) {
-                                                GitHubDeviceAuth.clearToken(context)
-                                                githubConnected = false
-                                                githubExpiredDialog = true
-                                                githubMessage = if (english) "GitHub authorization expired. Please connect again." else "GitHub Token আর কার্যকর নেই। আবার সংযুক্ত করো।"
-                                                return@launch
-                                            }
-                                            renderStatus = if (english) "Uploading project ZIP to GitHub…" else "প্রজেক্ট ZIP GitHub-এ আপলোড হচ্ছে…"
-                                            val commitSha = GitHubRepositoryClient.uploadZip(context, uri, token) { uploaded, _ ->
-                                                renderProgress = 0
-                                                renderStatus = if (english) "Uploading ZIP chunks… ($uploaded)" else "ZIP আপলোড হচ্ছে… ($uploaded)"
-                                            }
-                                            val run = GitHubRepositoryClient.waitForRender(token, commitSha) { status ->
-                                                if (status.startsWith("PROGRESS|")) {
-                                                    val parts = status.split("|", limit = 4)
-                                                    renderProgress = parts.getOrNull(1)?.toIntOrNull()?.coerceIn(0, 100) ?: renderProgress
-                                                    val phase = parts.getOrNull(2).orEmpty()
-                                                    val detail = parts.getOrNull(3).orEmpty()
-                                                    renderStatus = if (english) "$phase · $detail" else when (phase) {
-                                                        "Preparing" -> "প্রজেক্ট প্রস্তুত হচ্ছে…"
-                                                        "Bundling" -> "ভিডিওর উপকরণ প্রস্তুত হচ্ছে…"
-                                                        "Rendering" -> detail
-                                                        "Finalizing" -> "MP4 ফাইল চূড়ান্ত করা হচ্ছে…"
-                                                        else -> detail
-                                                    }
-                                                } else {
-                                                    renderStatus = if (english) status else when {
-                                                        status.contains("queued") -> "রেন্ডার কাজের সারিতে আছে…"
-                                                        status.contains("starting") -> "GitHub রেন্ডার প্রস্তুত হচ্ছে…"
-                                                        status.startsWith("Render success") -> "রেন্ডার সম্পন্ন!"
-                                                        else -> status
-                                                    }
-                                                }
-                                            }
-                                            renderProgress = 99
-                                            renderStatus = if (english) "Downloading rendered MP4…" else "তৈরি হওয়া MP4 ডাউনলোড হচ্ছে…"
-                                            val file = GitHubRepositoryClient.downloadRenderedMp4(context, token, run)
-                                            renderedFile = file.absolutePath
-                                            renderProgress = 100
-                                            renderStatus = if (english) "Render complete! MP4 saved on your device." else "রেন্ডার সম্পন্ন! MP4 ফোনে সেভ হয়েছে।"
-                                        } catch (e: Exception) {
-                                            if (e.message.orEmpty().contains("401") || e.message.orEmpty().contains("Bad credentials", ignoreCase = true)) {
-                                                GitHubDeviceAuth.clearToken(context)
-                                                githubConnected = false
-                                                githubExpiredDialog = true
-                                                githubMessage = if (english) "GitHub authorization expired. Please connect again." else "GitHub Token আর কার্যকর নেই। আবার সংযুক্ত করো।"
-                                            }
-                                            renderStatus = e.message ?: if (english) "Render failed." else "রেন্ডার ব্যর্থ হয়েছে।"
-                                        } finally { rendering = false }
-                                    }
+                                } else {
+                                    val request = OneTimeWorkRequestBuilder<NextCutRenderWorker>()
+                                        .setInputData(workDataOf(NextCutRenderWorker.KEY_ZIP_URI to uri.toString()))
+                                        .addTag(NextCutRenderWorker.TAG)
+                                        .build()
+                                    WorkManager.getInstance(context).enqueueUniqueWork(NextCutRenderWorker.UNIQUE_WORK_NAME, ExistingWorkPolicy.KEEP, request)
+                                    page = 2
                                 }
                             },
                             onPick = { picker.launch(arrayOf("application/zip", "application/x-zip-compressed", "application/octet-stream")) },
@@ -318,6 +282,12 @@ private fun NextCutApp(context: Context, onDownloadUpdate: (AppReleaseUpdate) ->
                             }
                         )
                         1 -> ProjectsPage(english, dark, zipName, validation)
+                        2 -> RenderStatusPage(english, rendering, renderProgress, renderStatus, renderedFile, renderWork?.state?.name ?: "IDLE")
+                        3 -> GeminiPromptPage(english) {
+                            val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager
+                            clipboard.setPrimaryClip(android.content.ClipData.newPlainText("Next Cut Gemini Master Prompt", GeminiMasterPrompt.text))
+                            Toast.makeText(context, if (english) "Gemini Master Prompt copied" else "Gemini Master Prompt কপি হয়েছে", Toast.LENGTH_SHORT).show()
+                        }
                         else -> SettingsPage(
                             english, dark, checkingUpdate, updateError,
                             onCheckUpdates = { scope.launch { checkForUpdates(showUpToDate = true) } },
@@ -362,9 +332,6 @@ private fun NextCutApp(context: Context, onDownloadUpdate: (AppReleaseUpdate) ->
                         )
                     }
                 }
-            }
-            if (rendering) {
-                RenderProgressOverlay(progress = renderProgress, status = renderStatus.orEmpty(), english = english)
             }
             if (githubExpiredDialog) {
                 AlertDialog(
@@ -440,7 +407,9 @@ private fun GlassBottomBar(page: Int, dark: Boolean, english: Boolean, onSelect:
         val items = listOf(
             Triple(Icons.Rounded.Home, if (english) "Home" else "হোম", 0),
             Triple(Icons.Rounded.VideoLibrary, if (english) "Projects" else "প্রজেক্ট", 1),
-            Triple(Icons.Rounded.Settings, if (english) "Settings" else "সেটিংস", 2)
+            Triple(Icons.Rounded.CloudUpload, if (english) "Render" else "রেন্ডার", 2),
+            Triple(Icons.Rounded.AutoAwesome, if (english) "Gemini" else "জেমিনি", 3),
+            Triple(Icons.Rounded.Settings, if (english) "Settings" else "সেটিংস", 4)
         )
         items.forEach { (icon, label, index) ->
             val selected = page == index
@@ -642,7 +611,7 @@ private fun HomePage(
     english: Boolean, dark: Boolean, zipName: String?, validation: String?, validating: Boolean,
     onPick: () -> Unit, onValidate: () -> Unit,
     githubConnected: Boolean, rendering: Boolean, renderStatus: String?, renderProgress: Int,
-    renderedFile: String?, onCopyPrompt: () -> Unit, onStartRender: () -> Unit
+    renderedFile: String?, onStartRender: () -> Unit
 ) {
     LazyColumn(
         Modifier.fillMaxSize().padding(horizontal = 20.dp),
@@ -689,28 +658,6 @@ private fun HomePage(
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
                     MiniInfoChip(Icons.Rounded.FolderZip, if (english) "Remotion ZIP" else "Remotion ZIP")
                     MiniInfoChip(Icons.Rounded.FactCheck, if (english) "Project check" else "প্রজেক্ট যাচাই")
-                }
-            }
-        }
-        item {
-            GlassPanel(Modifier.fillMaxWidth(), radius = 24) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Box(Modifier.size(42.dp).clip(RoundedCornerShape(14.dp)).background(Color(0x263F7BFF)), contentAlignment = Alignment.Center) {
-                        Icon(Icons.Rounded.AutoAwesome, null, tint = Violet, modifier = Modifier.size(23.dp))
-                    }
-                    Spacer(Modifier.width(11.dp))
-                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                        Text(if (english) "GEMINI MASTER PROMPT" else "GEMINI মাস্টার প্রম্পট", color = Violet, fontSize = 10.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.2.sp)
-                        Text(if (english) "Build a complete documentary ZIP" else "সম্পূর্ণ ডকুমেন্টারি ZIP তৈরি করার নির্দেশনা", fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
-                    }
-                }
-                Spacer(Modifier.height(10.dp))
-                Text(if (english) "Copy the ready-made prompt and paste it into Gemini whenever you create a new project." else "নতুন ভিডিও প্রজেক্ট তৈরির সময় যেকোনো দিন এখান থেকে পুরো Prompt কপি করে Gemini-তে পেস্ট করো।", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 11.sp, lineHeight = 16.sp)
-                Spacer(Modifier.height(12.dp))
-                Button(onClick = onCopyPrompt, modifier = Modifier.fillMaxWidth().height(48.dp), shape = RoundedCornerShape(15.dp), colors = ButtonDefaults.buttonColors(containerColor = Violet)) {
-                    Icon(Icons.Rounded.ContentCopy, null)
-                    Spacer(Modifier.width(8.dp))
-                    Text(if (english) "Copy Gemini Master Prompt" else "Gemini Master Prompt কপি করো", fontWeight = FontWeight.Bold)
                 }
             }
         }
@@ -890,6 +837,71 @@ private fun ProjectsPage(english: Boolean, dark: Boolean, zipName: String?, vali
                 }
             }
         }
+    }
+}
+
+@Composable
+private fun RenderStatusPage(english: Boolean, rendering: Boolean, progress: Int, status: String?, renderedFile: String?, workState: String) {
+    val safeProgress = progress.coerceIn(0, 100)
+    LazyColumn(Modifier.fillMaxSize().padding(horizontal = 20.dp), contentPadding = PaddingValues(top = 28.dp, bottom = 30.dp), verticalArrangement = Arrangement.spacedBy(18.dp)) {
+        item {
+            Text(if (english) "Render status" else "রেন্ডার স্ট্যাটাস", fontSize = 29.sp, fontWeight = FontWeight.Bold)
+            Text(if (english) "Saved by Android WorkManager. Your status remains after reopening the app." else "Android WorkManager-এ স্ট্যাটাস সংরক্ষিত থাকে। অ্যাপ বন্ধ করে আবার খুললেও এখানে দেখা যাবে।", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 12.sp, lineHeight = 18.sp)
+        }
+        item {
+            GlassPanel(Modifier.fillMaxWidth(), radius = 28) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Column(Modifier.weight(1f)) {
+                        Text(if (rendering) (if (english) "CLOUD RENDER RUNNING" else "ক্লাউড রেন্ডার চলছে") else if (workState == "SUCCEEDED") (if (english) "RENDER COMPLETED" else "রেন্ডার সম্পন্ন") else if (workState == "FAILED") (if (english) "RENDER FAILED" else "রেন্ডার ব্যর্থ") else (if (english) "LATEST RENDER" else "সর্বশেষ রেন্ডার"), color = ElectricBlue, fontSize = 10.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.3.sp)
+                        Text("$safeProgress%", fontSize = 52.sp, fontWeight = FontWeight.ExtraBold, letterSpacing = (-2).sp)
+                    }
+                    if (rendering) CircularProgressIndicator(Modifier.size(34.dp), color = ElectricBlue, strokeWidth = 3.dp)
+                    else Icon(if (workState == "SUCCEEDED") Icons.Rounded.CheckCircle else if (workState == "FAILED") Icons.Rounded.ErrorOutline else Icons.Rounded.CloudQueue, null, tint = if (workState == "SUCCEEDED") Mint else ElectricBlue, modifier = Modifier.size(38.dp))
+                }
+                LinearProgressIndicator(progress = { safeProgress / 100f }, modifier = Modifier.fillMaxWidth().height(9.dp).clip(CircleShape), color = if (workState == "FAILED") Color(0xFFFF7D8B) else ElectricBlue, trackColor = Color(0x334B5D7A))
+                Spacer(Modifier.height(10.dp))
+                Text(status ?: if (english) "No render has been started yet." else "এখনো কোনো রেন্ডার শুরু করা হয়নি।", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 12.sp, lineHeight = 18.sp)
+                Text("WORK STATE · $workState", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 9.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.sp)
+            }
+        }
+        item {
+            GlassPanel(Modifier.fillMaxWidth(), radius = 22) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Icon(Icons.Rounded.NotificationsActive, null, tint = Violet, modifier = Modifier.size(24.dp))
+                    Spacer(Modifier.width(10.dp))
+                    Column(Modifier.weight(1f)) {
+                        Text(if (english) "Background rendering" else "ব্যাকগ্রাউন্ডে রেন্ডার", fontWeight = FontWeight.Bold, fontSize = 14.sp)
+                        Text(if (english) "You can leave Next Cut or lock your screen. The foreground render task keeps running." else "তুমি Next Cut থেকে বের হতে পারো বা স্ক্রিন Lock করতে পারো। Foreground Render কাজ চলতে থাকবে।", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 11.sp, lineHeight = 17.sp)
+                    }
+                }
+            }
+        }
+        if (renderedFile != null) item {
+            GlassPanel(Modifier.fillMaxWidth(), radius = 20) {
+                Text(if (english) "SAVED VIDEO" else "সেভ হওয়া ভিডিও", color = Mint, fontSize = 10.sp, fontWeight = FontWeight.Bold)
+                Text(renderedFile, fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+        }
+    }
+}
+
+@Composable
+private fun GeminiPromptPage(english: Boolean, onCopy: () -> Unit) {
+    Column(Modifier.fillMaxSize().padding(horizontal = 20.dp)) {
+        Text(if (english) "Gemini Master Prompt" else "Gemini মাস্টার প্রম্পট", fontSize = 26.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(top = 26.dp))
+        Text(if (english) "Complete documentary ZIP builder instructions." else "ডকুমেন্টারি ZIP তৈরির সম্পূর্ণ নির্দেশনা।", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 12.sp, modifier = Modifier.padding(top = 5.dp, bottom = 14.dp))
+        Button(onClick = onCopy, modifier = Modifier.fillMaxWidth().height(49.dp), shape = RoundedCornerShape(15.dp), colors = ButtonDefaults.buttonColors(containerColor = Violet)) {
+            Icon(Icons.Rounded.ContentCopy, null)
+            Spacer(Modifier.width(8.dp))
+            Text(if (english) "Copy complete master prompt" else "সম্পূর্ণ মাস্টার প্রম্পট কপি করো", fontWeight = FontWeight.Bold)
+        }
+        Spacer(Modifier.height(14.dp))
+        Surface(modifier = Modifier.weight(1f).fillMaxWidth(), shape = RoundedCornerShape(22.dp), color = MaterialTheme.colorScheme.surface.copy(alpha = 0.88f), border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.35f))) {
+            LazyColumn(Modifier.padding(15.dp), contentPadding = PaddingValues(bottom = 20.dp)) {
+                item { Text(GeminiMasterPrompt.text, fontSize = 10.sp, lineHeight = 16.sp, color = MaterialTheme.colorScheme.onSurface) }
+            }
+        }
+        Spacer(Modifier.height(10.dp))
     }
 }
 
