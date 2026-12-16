@@ -93,7 +93,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           JOB_DIR: ${{ steps.job.outputs.dir }}
-          MANIFEST: ${{ steps.job.outputs.manifest }}
+          MANIFEST: ${{ github.workspace }}/${{ steps.job.outputs.manifest }}
         run: |
           PROJECT_ROOT="$(python3 -c 'import json;print(json.load(open("/tmp/nextcut-project-info"))["projectRoot"])')"
           ENTRY="$(python3 -c 'import json;print(json.load(open("/tmp/nextcut-project-info"))["entryPoint"])')"
