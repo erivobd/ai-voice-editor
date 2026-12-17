@@ -2,6 +2,7 @@ package com.erivo.motionstudio
 
 import android.app.DownloadManager
 import android.content.BroadcastReceiver
+import android.content.ContentValues
 import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
@@ -9,6 +10,7 @@ import android.net.Uri
 import android.os.Build
 import android.os.Bundle
 import android.provider.Settings
+import android.provider.MediaStore
 import android.widget.Toast
 import androidx.activity.ComponentActivity
 import androidx.activity.enableEdgeToEdge
@@ -55,6 +57,10 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.viewinterop.AndroidView
+import androidx.media3.common.MediaItem
+import androidx.media3.exoplayer.ExoPlayer
+import androidx.media3.ui.PlayerView
 import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.preferencesDataStore
@@ -334,7 +340,19 @@ private fun NextCutApp(context: Context, onDownloadUpdate: (AppReleaseUpdate) ->
                             }
                         )
                         1 -> ProjectsPage(english, dark, zipName, validation)
-                        2 -> RenderStatusPage(english, rendering, renderProgress, renderStatus, renderedFile, renderWork?.state?.name ?: "IDLE")
+                        2 -> RenderStatusPage(
+                            english, rendering, renderProgress, renderStatus, renderedFile, renderWork?.state?.name ?: "IDLE",
+                            onSaveRenderedFile = { path ->
+                                scope.launch {
+                                    val saved = withContext(Dispatchers.IO) { saveRenderedVideoToGallery(context, path) }
+                                    Toast.makeText(context, if (saved) {
+                                        if (english) "MP4 saved to Movies/Next Cut." else "MP4 Movies/Next Cut ফোল্ডারে সেভ হয়েছে।"
+                                    } else {
+                                        if (english) "Could not save MP4. Please try again." else "MP4 সেভ করা যায়নি। আবার চেষ্টা করো।"
+                                    }, Toast.LENGTH_LONG).show()
+                                }
+                            }
+                        )
                         3 -> GeminiPromptPage(english) {
                             val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager
                             clipboard.setPrimaryClip(android.content.ClipData.newPlainText("Next Cut Gemini Master Prompt", GeminiMasterPrompt.text))
@@ -958,7 +976,22 @@ private fun ProjectsPage(english: Boolean, dark: Boolean, zipName: String?, vali
 }
 
 @Composable
-private fun RenderStatusPage(english: Boolean, rendering: Boolean, progress: Int, status: String?, renderedFile: String?, workState: String) {
+private fun RenderStatusPage(
+    english: Boolean, rendering: Boolean, progress: Int, status: String?,
+    renderedFile: String?, workState: String, onSaveRenderedFile: (String) -> Unit
+) {
+    val context = androidx.compose.ui.platform.LocalContext.current
+    val previewFile = renderedFile?.let(::File)?.takeIf { it.exists() && it.length() > 0L }
+    val player = remember(previewFile?.absolutePath) {
+        previewFile?.let { file ->
+            ExoPlayer.Builder(context).build().apply {
+                setMediaItem(MediaItem.fromUri(Uri.fromFile(file)))
+                prepare()
+                playWhenReady = false
+            }
+        }
+    }
+    DisposableEffect(player) { onDispose { player?.release() } }
     val safeProgress = progress.coerceIn(0, 100)
     LazyColumn(Modifier.fillMaxSize().padding(horizontal = 20.dp), contentPadding = PaddingValues(top = 28.dp, bottom = 30.dp), verticalArrangement = Arrangement.spacedBy(18.dp)) {
         item {
@@ -993,12 +1026,70 @@ private fun RenderStatusPage(english: Boolean, rendering: Boolean, progress: Int
                 }
             }
         }
-        if (renderedFile != null) item {
-            GlassPanel(Modifier.fillMaxWidth(), radius = 20) {
-                Text(if (english) "SAVED VIDEO" else "সেভ হওয়া ভিডিও", color = Mint, fontSize = 10.sp, fontWeight = FontWeight.Bold)
-                Text(renderedFile, fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        if (previewFile != null && player != null) item {
+            GlassPanel(Modifier.fillMaxWidth(), radius = 24) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Icon(Icons.Rounded.Movie, null, tint = Mint, modifier = Modifier.size(22.dp))
+                    Spacer(Modifier.width(9.dp))
+                    Column(Modifier.weight(1f)) {
+                        Text(if (english) "VIDEO PREVIEW" else "ভিডিও প্রিভিউ", color = Mint, fontSize = 10.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.2.sp)
+                        Text(if (english) "Watch it before saving" else "সেভ করার আগে ভিডিওটি দেখে নাও", fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                }
+                AndroidView(
+                    factory = { viewContext ->
+                        PlayerView(viewContext).apply {
+                            this.player = player
+                            useController = true
+                            controllerAutoShow = true
+                        }
+                    },
+                    update = { it.player = player },
+                    modifier = Modifier.fillMaxWidth().aspectRatio(16f / 9f).clip(RoundedCornerShape(16.dp))
+                )
+                Button(
+                    onClick = { onSaveRenderedFile(previewFile.absolutePath) },
+                    modifier = Modifier.fillMaxWidth().height(50.dp),
+                    shape = RoundedCornerShape(16.dp),
+                    colors = ButtonDefaults.buttonColors(containerColor = Mint, contentColor = Color(0xFF06241B))
+                ) {
+                    Icon(Icons.Rounded.Download, null)
+                    Spacer(Modifier.width(8.dp))
+                    Text(if (english) "Download MP4" else "MP4 ডাউনলোড করো", fontWeight = FontWeight.Bold)
+                }
+                Text(
+                    if (english) "The preview stays inside Next Cut. Nothing is saved to your gallery until you tap Download MP4." else "প্রিভিউ শুধু Next Cut অ্যাপের ভেতরে থাকবে। তুমি Download MP4 না চাপা পর্যন্ত গ্যালারিতে কিছু সেভ হবে না।",
+                    fontSize = 10.sp, lineHeight = 15.sp, color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
             }
         }
+    }
+}
+
+private fun saveRenderedVideoToGallery(context: Context, sourcePath: String): Boolean {
+    val source = File(sourcePath)
+    if (!source.exists() || source.length() <= 0L) return false
+    val values = ContentValues().apply {
+        put(MediaStore.Video.Media.DISPLAY_NAME, "NextCut-${System.currentTimeMillis()}.mp4")
+        put(MediaStore.Video.Media.MIME_TYPE, "video/mp4")
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            put(MediaStore.Video.Media.RELATIVE_PATH, "Movies/Next Cut")
+            put(MediaStore.Video.Media.IS_PENDING, 1)
+        }
+    }
+    val uri = context.contentResolver.insert(MediaStore.Video.Media.EXTERNAL_CONTENT_URI, values) ?: return false
+    return try {
+        context.contentResolver.openOutputStream(uri)?.use { output ->
+            source.inputStream().use { input -> input.copyTo(output) }
+        } ?: error("Could not open destination")
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            val ready = ContentValues().apply { put(MediaStore.Video.Media.IS_PENDING, 0) }
+            context.contentResolver.update(uri, ready, null, null)
+        }
+        true
+    } catch (_: Exception) {
+        context.contentResolver.delete(uri, null, null)
+        false
     }
 }
 
