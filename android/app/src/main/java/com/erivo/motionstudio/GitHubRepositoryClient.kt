@@ -58,7 +58,7 @@ object GitHubRepositoryClient {
                     if (response.isSuccessful) return if (text.isBlank()) JSONObject() else JSONObject(text)
                     val retryable = response.code == 408 || response.code == 429 || response.code in 500..599 ||
                         (response.code == 403 && (text.contains("timeout", true) || text.contains("secondary rate", true)))
-                    val error = IllegalStateException("GitHub API ${response.code}: ${errorMessage(text)}")
+                    val error = IllegalStateException("GitHub API ${response.code} [$method ${url.substringAfter("/repos/").take(120)}]: ${errorMessage(text)}")
                     if (!retryable || attempt == 4) throw error
                     last = error
                     val retryAfter = response.header("Retry-After")?.toLongOrNull()
@@ -288,5 +288,6 @@ object GitHubRepositoryClient {
     }
 
     private fun errorMessage(body: String): String =
-        try { JSONObject(body).optString("message", "Unknown GitHub error") } catch (_: Exception) { "Unknown GitHub error" }
+        try { JSONObject(body).optString("message").takeIf { it.isNotBlank() } ?: body.trim().take(500).ifBlank { "Empty error response" } }
+        catch (_: Exception) { body.trim().take(500).ifBlank { "Empty error response" } }
 }
