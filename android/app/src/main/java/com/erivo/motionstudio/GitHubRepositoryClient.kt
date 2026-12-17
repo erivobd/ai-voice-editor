@@ -23,8 +23,8 @@ object GitHubRepositoryClient {
     private const val OWNER = "erivobd"
     private const val REPO = "ai-voice-editor"
     private const val API = "https://api.github.com"
-    private const val CHUNK_SIZE = 16 * 1024 * 1024
-    private const val MAX_CHUNKS = 30
+    private const val CHUNK_SIZE = 4 * 1024 * 1024
+    private const val MAX_CHUNKS = 120
     private val http = OkHttpClient.Builder()
         .connectTimeout(60, java.util.concurrent.TimeUnit.SECONDS)
         // ZIP upload and large MP4 artifact downloads must survive slow mobile networks.
