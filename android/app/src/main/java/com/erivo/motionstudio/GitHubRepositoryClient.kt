@@ -264,7 +264,7 @@ object GitHubRepositoryClient {
                 }
             }
             // Keep the preview in app-private cache. It is NOT saved to Downloads/Gallery.
-            val outputDir = File(context.cacheDir, "nextcut-preview")
+            val outputDir = File(context.filesDir, "nextcut-preview")
             outputDir.mkdirs()
             var output: File? = null
             ZipInputStream(BufferedInputStream(zipFile.inputStream())).use { zip ->
