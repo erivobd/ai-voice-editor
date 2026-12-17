@@ -44,14 +44,20 @@ jobs:
       - name: Prepare stable signing key
         id: signing
         env:
+          STUDIO_KEYSTORE_B64: ${{ secrets.STUDIO_KEYSTORE_B64 }}
           NEXTCUT_KEYSTORE_BASE64: ${{ secrets.NEXTCUT_KEYSTORE_BASE64 }}
+        shell: bash
         run: |
-          if [ -z "$NEXTCUT_KEYSTORE_BASE64" ]; then
+          set -euo pipefail
+          KEYSTORE_B64="${STUDIO_KEYSTORE_B64:-$NEXTCUT_KEYSTORE_BASE64}"
+          if [ -z "$KEYSTORE_B64" ]; then
             echo "available=false" >> "$GITHUB_OUTPUT"
             echo "Signing secrets are not configured; skipping signed release APK."
           else
-            echo "$NEXTCUT_KEYSTORE_BASE64" | base64 --decode > android/app/upload-key.jks
+            printf '%s' "$KEYSTORE_B64" | tr -d '\r\n ' | base64 --decode > android/app/upload-key.jks
+            test -s android/app/upload-key.jks
             echo "available=true" >> "$GITHUB_OUTPUT"
+            echo "Release keystore loaded from repository secrets."
           fi
       - name: Verify signing keystore
         if: steps.signing.outputs.available == 'true'
