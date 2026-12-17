@@ -171,6 +171,47 @@ jobs:
           compression-level: 0
           retention-days: 7
 
+      - name: Send render completion email
+        if: success()
+        continue-on-error: true
+        env:
+          SMTP_EMAIL: ${{ secrets.SMTP_EMAIL }}
+          SMTP_APP_PASSWORD: ${{ secrets.SMTP_APP_PASSWORD }}
+          JOB_DIR: ${{ steps.job.outputs.dir }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+          RUN_NUMBER: ${{ github.run_number }}
+        run: |
+          python3 - <<'PY'
+          import os, smtplib
+          from email.message import EmailMessage
+
+          address = (os.environ.get("SMTP_EMAIL") or "").strip()
+          password = (os.environ.get("SMTP_APP_PASSWORD") or "").replace(" ", "").strip()
+          if not address or not password:
+              print("SMTP secrets are not configured; skipping completion email.")
+              raise SystemExit(0)
+
+          run_url = os.environ["RUN_URL"]
+          run_number = os.environ["RUN_NUMBER"]
+          job_dir = os.environ.get("JOB_DIR", "Next Cut project")
+          message = EmailMessage()
+          message["Subject"] = f"Next Cut render completed - Run #{run_number}"
+          message["From"] = address
+          message["To"] = address
+          message.set_content(
+              "Your Next Cut cloud render completed successfully.\n\n"
+              f"Job: {job_dir}\n"
+              f"GitHub Actions run: {run_url}\n\n"
+              "The MP4 artifact is available in the Artifacts section of this run "
+              "for 7 days. Next Cut can also download it from the app."
+          )
+          with smtplib.SMTP("smtp.gmail.com", 587, timeout=30) as server:
+              server.starttls()
+              server.login(address, password)
+              server.send_message(message)
+          print("Render completion email sent.")
+          PY
+
       - name: Publish render completion and clean source ZIP chunks
         if: always()
         env:
