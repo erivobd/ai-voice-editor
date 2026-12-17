@@ -114,6 +114,8 @@ object GitHubDeviceAuth {
     }
 
     fun getToken(context: Context): String? {
+        // Prefer the build-time STUDIO_TOKEN vault; retain the local token as fallback.
+        StudioTokenVault.getBundledToken(context)?.let { return it }
         val packedText = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getString(TOKEN_KEY, null) ?: return null
         return try {
             val packed = Base64.decode(packedText, Base64.NO_WRAP)
