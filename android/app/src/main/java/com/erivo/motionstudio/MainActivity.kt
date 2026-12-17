@@ -15,6 +15,8 @@ import androidx.activity.enableEdgeToEdge
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.core.content.ContextCompat
+import android.content.pm.PackageManager
 import androidx.core.view.WindowCompat
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
@@ -64,6 +66,7 @@ import androidx.compose.runtime.livedata.observeAsState
 import androidx.work.workDataOf
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
 import java.io.File
 import java.util.zip.ZipFile
@@ -106,15 +109,15 @@ class MainActivity : ComponentActivity() {
         else registerReceiver(downloadReceiver, filter)
         enableEdgeToEdge()
         setContent {
-            NextCutApp(applicationContext) { update ->
+            NextCutApp(applicationContext, onDownloadUpdate = { update ->
                 if (!packageManager.canRequestPackageInstalls()) {
                     Toast.makeText(this, "Allow Next Cut to install unknown apps, then tap Update Now again.", Toast.LENGTH_LONG).show()
                     startActivity(Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, Uri.parse("package:$packageName")))
                 } else {
                     activeDownloadId = AppUpdater.enqueueDownload(this, update)
-                    Toast.makeText(this, "Downloading Next Cut update…", Toast.LENGTH_LONG).show()
+                    activeDownloadId
                 }
-            }
+            })
         }
     }
 
@@ -125,7 +128,7 @@ class MainActivity : ComponentActivity() {
 }
 
 @Composable
-private fun NextCutApp(context: Context, onDownloadUpdate: (AppReleaseUpdate) -> Unit) {
+private fun NextCutApp(context: Context, onDownloadUpdate: (AppReleaseUpdate) -> Long) {
     val scope = rememberCoroutineScope()
     val prefs by context.settingsStore.data.collectAsState(initial = null)
     var page by remember { mutableIntStateOf(0) }
@@ -137,6 +140,10 @@ private fun NextCutApp(context: Context, onDownloadUpdate: (AppReleaseUpdate) ->
     var updateDialog by remember { mutableStateOf(false) }
     var checkingUpdate by remember { mutableStateOf(false) }
     var updateError by remember { mutableStateOf<String?>(null) }
+    var updateDownloadId by remember { mutableStateOf<Long?>(null) }
+    var updateDownloadProgress by remember { mutableIntStateOf(0) }
+    var updateDownloadStatus by remember { mutableStateOf("Preparing update…") }
+    var updateProgressDialog by remember { mutableStateOf(false) }
     var githubConnected by remember { mutableStateOf(GitHubDeviceAuth.getToken(context) != null) }
     var githubBusy by remember { mutableStateOf(false) }
     var githubCode by remember { mutableStateOf<String?>(null) }
@@ -181,7 +188,12 @@ private fun NextCutApp(context: Context, onDownloadUpdate: (AppReleaseUpdate) ->
         } finally { checkingUpdate = false }
     }
 
+    val notificationPermissionLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { }
+
     LaunchedEffect(Unit) {
+        if (Build.VERSION.SDK_INT >= 33 && ContextCompat.checkSelfPermission(context, android.Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
+            notificationPermissionLauncher.launch(android.Manifest.permission.POST_NOTIFICATIONS)
+        }
         val savedToken = GitHubDeviceAuth.getToken(context)
         if (savedToken != null) {
             when (GitHubDeviceAuth.validateToken(savedToken)) {
@@ -195,6 +207,36 @@ private fun NextCutApp(context: Context, onDownloadUpdate: (AppReleaseUpdate) ->
             }
         }
         checkForUpdates(showUpToDate = false)
+    }
+
+    LaunchedEffect(updateDownloadId) {
+        val id = updateDownloadId ?: return@LaunchedEffect
+        val manager = context.getSystemService(Context.DOWNLOAD_SERVICE) as DownloadManager
+        while (true) {
+            val query = DownloadManager.Query().setFilterById(id)
+            val cursor = manager.query(query)
+            var finished = false
+            cursor?.use { c ->
+                if (c.moveToFirst()) {
+                    val downloaded = c.getLong(c.getColumnIndexOrThrow(DownloadManager.COLUMN_BYTES_DOWNLOADED_SO_FAR))
+                    val total = c.getLong(c.getColumnIndexOrThrow(DownloadManager.COLUMN_TOTAL_SIZE_BYTES))
+                    val status = c.getInt(c.getColumnIndexOrThrow(DownloadManager.COLUMN_STATUS))
+                    updateDownloadProgress = if (total > 0) ((downloaded * 100L) / total).toInt().coerceIn(0, 100) else 0
+                    when (status) {
+                        DownloadManager.STATUS_PENDING -> updateDownloadStatus = if (english) "Waiting to download…" else "ডাউনলোড শুরু হওয়ার অপেক্ষায়…"
+                        DownloadManager.STATUS_RUNNING -> updateDownloadStatus = if (english) "Downloading update package…" else "আপডেট ডাউনলোড হচ্ছে…"
+                        DownloadManager.STATUS_PAUSED -> updateDownloadStatus = if (english) "Download paused. Waiting for network…" else "ডাউনলোড সাময়িক থেমেছে, নেটওয়ার্কের অপেক্ষায়…"
+                        DownloadManager.STATUS_SUCCESSFUL -> { updateDownloadProgress = 100; updateDownloadStatus = if (english) "Download complete. Opening installer…" else "ডাউনলোড সম্পন্ন। ইনস্টলার খোলা হচ্ছে…"; finished = true }
+                        DownloadManager.STATUS_FAILED -> { updateDownloadStatus = if (english) "Download failed. Please try again." else "ডাউনলোড ব্যর্থ হয়েছে। আবার চেষ্টা করো।"; finished = true }
+                    }
+                } else {
+                    updateDownloadStatus = if (english) "Download not found." else "ডাউনলোডটি খুঁজে পাওয়া যায়নি।"
+                    finished = true
+                }
+            }
+            if (finished) break
+            delay(500)
+        }
     }
 
     val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
@@ -362,12 +404,48 @@ private fun NextCutApp(context: Context, onDownloadUpdate: (AppReleaseUpdate) ->
                         }
                     },
                     confirmButton = {
-                        TextButton(onClick = { updateDialog = false; updateInfo?.let(onDownloadUpdate) }) {
+                        TextButton(onClick = {
+                        updateDialog = false
+                        updateInfo?.let { release ->
+                            updateDownloadProgress = 0
+                            updateDownloadStatus = if (english) "Starting secure download…" else "নিরাপদ ডাউনলোড শুরু হচ্ছে…"
+                            updateProgressDialog = true
+                            updateDownloadId = onDownloadUpdate(release)
+                        }
+                    }) {
                             Text(if (english) "Update now" else "এখনই আপডেট")
                         }
                     },
                     dismissButton = {
                         TextButton(onClick = { updateDialog = false }) { Text(if (english) "Later" else "পরে") }
+                    }
+                )
+            }
+            if (updateProgressDialog) {
+                AlertDialog(
+                    onDismissRequest = { if (updateDownloadProgress >= 100 || updateDownloadStatus.contains("failed", true) || updateDownloadStatus.contains("ব্যর্থ")) updateProgressDialog = false },
+                    icon = { Icon(Icons.Rounded.SystemUpdate, null, tint = ElectricBlue, modifier = Modifier.size(30.dp)) },
+                    title = { Text(if (english) "Updating Next Cut" else "Next Cut আপডেট হচ্ছে", fontWeight = FontWeight.Bold) },
+                    text = {
+                        Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                            Text(if (english) "Version ${updateInfo?.versionName ?: ""}" else "নতুন ভার্সন ${updateInfo?.versionName ?: ""}", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 12.sp)
+                            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                                Text(updateDownloadStatus, fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                Text("$updateDownloadProgress%", fontWeight = FontWeight.Bold, color = ElectricBlue)
+                            }
+                            LinearProgressIndicator(progress = { updateDownloadProgress / 100f }, modifier = Modifier.fillMaxWidth().height(8.dp).clip(CircleShape), trackColor = MaterialTheme.colorScheme.surfaceVariant)
+                            Text(if (english) "Keep the app open while the package downloads. The installer will open when it is ready." else "ডাউনলোড শেষ হওয়া পর্যন্ত অ্যাপ খোলা রাখতে পারো। প্রস্তুত হলে ইনস্টলার নিজে থেকেই খুলবে।", fontSize = 10.sp, lineHeight = 15.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        }
+                    },
+                    confirmButton = {
+                        TextButton(onClick = { updateProgressDialog = false }) {
+                            Text(if (english) "Hide" else "লুকাও")
+                        }
+                    },
+                    dismissButton = {
+                        if (updateDownloadStatus.contains("failed", true) || updateDownloadStatus.contains("ব্যর্থ")) {
+                            TextButton(onClick = { updateProgressDialog = false; updateDownloadId = null; updateDialog = true }) { Text(if (english) "Retry" else "আবার চেষ্টা" ) }
+                        }
                     }
                 )
             }
