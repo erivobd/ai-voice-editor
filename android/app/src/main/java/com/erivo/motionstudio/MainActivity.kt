@@ -388,12 +388,27 @@ private fun GlassPanel(
     radius: Int = 26,
     content: @Composable ColumnScope.() -> Unit
 ) {
+    val shape = RoundedCornerShape(radius.dp)
     Column(
         modifier
-            .shadow(18.dp, RoundedCornerShape(radius.dp), ambientColor = Color(0x443E66D9), spotColor = Color(0x332A4DAA))
-            .clip(RoundedCornerShape(radius.dp))
-            .background(Brush.linearGradient(listOf(Color(0x1FFFFFFF), Color(0x0C8EAFFF), Color(0x12FFFFFF))))
-            .border(1.dp, Brush.linearGradient(listOf(Color(0x55FFFFFF), Color(0x163C69BD), Color(0x30FFFFFF))), RoundedCornerShape(radius.dp))
+            .shadow(24.dp, shape, ambientColor = Color(0x333E66D9), spotColor = Color(0x222A4DAA))
+            .clip(shape)
+            .background(
+                Brush.linearGradient(
+                    listOf(
+                        MaterialTheme.colorScheme.surface.copy(alpha = 0.96f),
+                        MaterialTheme.colorScheme.surface.copy(alpha = 0.78f),
+                        Color(0x142F69E8)
+                    )
+                )
+            )
+            .border(
+                1.dp,
+                Brush.linearGradient(
+                    listOf(Color(0x66FFFFFF), Color(0x223F75E8), Color(0x44FFFFFF))
+                ),
+                shape
+            )
             .padding(18.dp),
         content = content
     )
@@ -401,42 +416,64 @@ private fun GlassPanel(
 
 @Composable
 private fun GlassBottomBar(page: Int, dark: Boolean, english: Boolean, onSelect: (Int) -> Unit) {
+    val items = listOf(
+        Triple(Icons.Rounded.Home, if (english) "Home" else "হোম", 0),
+        Triple(Icons.Rounded.VideoLibrary, if (english) "Projects" else "প্রজেক্ট", 1),
+        Triple(Icons.Rounded.CloudUpload, if (english) "Render" else "রেন্ডার", 2),
+        Triple(Icons.Rounded.AutoAwesome, if (english) "Gemini" else "জেমিনি", 3),
+        Triple(Icons.Rounded.Settings, if (english) "Settings" else "সেটিংস", 4)
+    )
+    val barShape = RoundedCornerShape(26.dp)
     Row(
-        Modifier.fillMaxWidth().padding(horizontal = 22.dp, vertical = 10.dp)
-            .shadow(22.dp, CircleShape)
-            .clip(CircleShape)
-            .background(if (dark) Color(0xE8172030) else Color(0xF2FFFFFF))
-            .border(1.dp, Color(0x35FFFFFF), CircleShape)
-            .padding(horizontal = 9.dp, vertical = 8.dp),
-        horizontalArrangement = Arrangement.SpaceEvenly,
+        Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 16.dp, vertical = 9.dp)
+            .shadow(24.dp, barShape, ambientColor = Color(0x443E66D9))
+            .clip(barShape)
+            .background(if (dark) Color(0xF0141C2B) else Color(0xF7FFFFFF))
+            .border(1.dp, if (dark) Color(0x33FFFFFF) else Color(0x22304D7D), barShape)
+            .padding(horizontal = 7.dp, vertical = 7.dp),
+        horizontalArrangement = Arrangement.spacedBy(4.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        val items = listOf(
-            Triple(Icons.Rounded.Home, if (english) "Home" else "হোম", 0),
-            Triple(Icons.Rounded.VideoLibrary, if (english) "Projects" else "প্রজেক্ট", 1),
-            Triple(Icons.Rounded.CloudUpload, if (english) "Render" else "রেন্ডার", 2),
-            Triple(Icons.Rounded.AutoAwesome, if (english) "Gemini" else "জেমিনি", 3),
-            Triple(Icons.Rounded.Settings, if (english) "Settings" else "সেটিংস", 4)
-        )
         items.forEach { (icon, label, index) ->
             val selected = page == index
-            val scale by animateFloatAsState(if (selected) 1.06f else 1f, spring(stiffness = Spring.StiffnessLow), label = "navScale")
-            Row(
-                Modifier.weight(1f).clip(CircleShape)
-                    .background(if (selected) Color(0x332F69E8) else Color.Transparent)
-                    .clickable { onSelect(index) }.padding(vertical = 10.dp)
-                    .scale(scale),
-                horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically
+            val tint = if (selected) ElectricBlue else if (dark) Color(0xFF8F9DB4) else Color(0xFF77839A)
+            val scale by animateFloatAsState(
+                if (selected) 1.04f else 1f,
+                spring(dampingRatio = Spring.DampingRatioMediumBouncy, stiffness = Spring.StiffnessLow),
+                label = "navScale"
+            )
+            Column(
+                Modifier
+                    .weight(1f)
+                    .scale(scale)
+                    .clip(RoundedCornerShape(19.dp))
+                    .background(if (selected) Color(0x263F75E8) else Color.Transparent)
+                    .clickable { onSelect(index) }
+                    .padding(vertical = 7.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(3.dp)
             ) {
-                Icon(icon, null, tint = if (selected) ElectricBlue else if (dark) Color(0xFF9AA7C0) else Color.Gray, modifier = Modifier.size(19.dp))
-                AnimatedVisibility(selected) {
-                    Text("  $label", color = if (dark) Color.White else Color(0xFF23304A), fontSize = 12.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
-                }
+                Icon(icon, null, tint = tint, modifier = Modifier.size(if (selected) 22.dp else 20.dp))
+                Text(
+                    label,
+                    color = if (selected) (if (dark) Color.White else Color(0xFF20365F)) else tint,
+                    fontSize = 9.sp,
+                    fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+                    maxLines = 1
+                )
+                Box(
+                    Modifier
+                        .width(if (selected) 13.dp else 4.dp)
+                        .height(3.dp)
+                        .clip(CircleShape)
+                        .background(if (selected) ElectricBlue else Color.Transparent)
+                )
             }
         }
     }
 }
-
 private fun validateZip(context: Context, uri: Uri): String {
     val temp = File(context.cacheDir, "nextcut-check-${System.currentTimeMillis()}.zip")
     return try {
