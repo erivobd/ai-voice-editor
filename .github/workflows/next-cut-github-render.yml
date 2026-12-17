@@ -154,6 +154,8 @@ jobs:
           await publish(10, "Rendering", "Starting frame rendering", { renderedFrames: 0, totalFrames: composition.durationInFrames });
           await renderMedia({
             composition, serveUrl, codec: "h264",
+            crf: 20,
+            x264Preset: "veryfast",
             concurrency: 4,
             outputLocation: path.resolve(process.env.GITHUB_WORKSPACE, process.env.OUT),
             onProgress: ({ progress, renderedFrames, encodedFrames }) => {
