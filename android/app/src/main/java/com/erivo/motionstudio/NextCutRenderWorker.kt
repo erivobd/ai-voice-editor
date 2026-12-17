@@ -78,8 +78,10 @@ class NextCutRenderWorker(
                 } else {
                     "Preparing preview… ${downloaded / (1024 * 1024)} MB"
                 }
-                publishState(displayProgress, detail, "Preparing preview")
-                setForeground(foregroundInfo(detail, displayProgress, false))
+                runBlocking {
+                    publishState(displayProgress, detail, "Preparing preview")
+                    setForeground(foregroundInfo(detail, displayProgress, false))
+                }
             }
             publishState(100, "Preview ready. Watch it first, then tap Download MP4 to save it.", "Preview ready")
             setForeground(foregroundInfo("Preview ready in Next Cut. Tap Download when ready.", 100, true))
