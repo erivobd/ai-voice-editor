@@ -71,10 +71,12 @@ import java.util.zip.ZipFile
 private val Context.settingsStore by preferencesDataStore(name = "next_cut_settings")
 private val KEY_DARK = booleanPreferencesKey("dark_theme")
 private val KEY_ENGLISH = booleanPreferencesKey("english_language")
-private val ElectricBlue = Color(0xFF5D8CFF)
-private val Violet = Color(0xFF9B79FF)
-private val Mint = Color(0xFF55E0B5)
-private val Night = Color(0xFF080B13)
+private val ElectricBlue = Color(0xFF8FB8FF)
+private val Violet = Color(0xFFC2A8FF)
+private val Mint = Color(0xFF8ADBC5)
+private val Night = Color(0xFF17191F)
+private val MacGraphite = Color(0xFF202229)
+private val MacSilver = Color(0xFFB7C0D0)
 
 class MainActivity : ComponentActivity() {
     private var activeDownloadId = -1L
@@ -205,19 +207,19 @@ private fun NextCutApp(context: Context, onDownloadUpdate: (AppReleaseUpdate) ->
     }
 
     val scheme = if (dark) darkColorScheme(
-        primary = ElectricBlue, onPrimary = Color.White,
-        secondary = Violet, onSecondary = Color.White,
-        background = Color(0xFF080B13), onBackground = Color(0xFFF4F6FF),
-        surface = Color(0xFF151D2B), onSurface = Color(0xFFF4F6FF),
-        surfaceVariant = Color(0xFF202B3D), onSurfaceVariant = Color(0xFFC0CADB),
-        outline = Color(0xFF53627A), error = Color(0xFFFF7D8B), onError = Color(0xFF25060B)
+        primary = ElectricBlue, onPrimary = Color(0xFF17202F),
+        secondary = Violet, onSecondary = Color(0xFF211A32),
+        background = Color(0xFF17191F), onBackground = Color(0xFFF1F2F5),
+        surface = Color(0xFF252831), onSurface = Color(0xFFF1F2F5),
+        surfaceVariant = Color(0xFF30343F), onSurfaceVariant = Color(0xFFB9BFCC),
+        outline = Color(0xFF555B68), error = Color(0xFFFF9298), onError = Color(0xFF35171A)
     ) else lightColorScheme(
-        primary = Color(0xFF2457C5), onPrimary = Color.White,
-        secondary = Color(0xFF6848C7), onSecondary = Color.White,
-        background = Color(0xFFF3F6FC), onBackground = Color(0xFF172238),
-        surface = Color(0xFFFFFFFF), onSurface = Color(0xFF172238),
-        surfaceVariant = Color(0xFFE8EEF8), onSurfaceVariant = Color(0xFF46556E),
-        outline = Color(0xFFB7C3D6), error = Color(0xFFB42335), onError = Color.White
+        primary = Color(0xFF4778C8), onPrimary = Color.White,
+        secondary = Color(0xFF7659B5), onSecondary = Color.White,
+        background = Color(0xFFE7E9EE), onBackground = Color(0xFF252A34),
+        surface = Color(0xFFF7F8FA), onSurface = Color(0xFF252A34),
+        surfaceVariant = Color(0xFFE0E3E9), onSurfaceVariant = Color(0xFF596170),
+        outline = Color(0xFFB9BFCA), error = Color(0xFFB42335), onError = Color.White
     )
 
     SideEffect {
@@ -377,41 +379,40 @@ private fun NextCutApp(context: Context, onDownloadUpdate: (AppReleaseUpdate) ->
 @Composable
 private fun AmbientGlow() {
     Canvas(Modifier.fillMaxSize()) {
-        drawCircle(Brush.radialGradient(listOf(Color(0x333C6BFF), Color.Transparent), center = Offset(size.width * .88f, size.height * .08f), radius = size.width * .72f), radius = size.width * .72f, center = Offset(size.width * .88f, size.height * .08f))
-        drawCircle(Brush.radialGradient(listOf(Color(0x229D65FF), Color.Transparent), center = Offset(size.width * .05f, size.height * .62f), radius = size.width * .6f), radius = size.width * .6f, center = Offset(size.width * .05f, size.height * .62f))
+        drawRect(Brush.verticalGradient(listOf(Color(0xFF252A35), Color(0xFF17191F), Color(0xFF111318))))
+        drawCircle(Brush.radialGradient(listOf(Color(0x224D76B8), Color.Transparent), center = Offset(size.width * .85f, size.height * .08f), radius = size.width * .75f), radius = size.width * .75f, center = Offset(size.width * .85f, size.height * .08f))
+        drawCircle(Brush.radialGradient(listOf(Color(0x1D8E76B8), Color.Transparent), center = Offset(size.width * .08f, size.height * .72f), radius = size.width * .62f), radius = size.width * .62f, center = Offset(size.width * .08f, size.height * .72f))
     }
 }
 
 @Composable
 private fun GlassPanel(
     modifier: Modifier = Modifier,
-    radius: Int = 26,
+    radius: Int = 24,
     content: @Composable ColumnScope.() -> Unit
 ) {
     val shape = RoundedCornerShape(radius.dp)
     Column(
-        modifier
-            .shadow(24.dp, shape, ambientColor = Color(0x333E66D9), spotColor = Color(0x222A4DAA))
+        modifier.shadow(18.dp, shape, ambientColor = Color(0x44000000), spotColor = Color(0x33000000))
             .clip(shape)
-            .background(
-                Brush.linearGradient(
-                    listOf(
-                        MaterialTheme.colorScheme.surface.copy(alpha = 0.96f),
-                        MaterialTheme.colorScheme.surface.copy(alpha = 0.78f),
-                        Color(0x142F69E8)
-                    )
-                )
-            )
-            .border(
-                1.dp,
-                Brush.linearGradient(
-                    listOf(Color(0x66FFFFFF), Color(0x223F75E8), Color(0x44FFFFFF))
-                ),
-                shape
-            )
+            .background(Brush.linearGradient(listOf(
+                MaterialTheme.colorScheme.surface.copy(alpha = 0.97f),
+                MaterialTheme.colorScheme.surface.copy(alpha = 0.88f),
+                MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.78f)
+            )))
+            .border(1.dp, if (MaterialTheme.colorScheme.background == Color(0xFF17191F)) Color(0xFF424752) else Color.White, shape)
             .padding(18.dp),
         content = content
     )
+}
+
+@Composable
+private fun MacTrafficLights() {
+    Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
+        listOf(Color(0xFFFF6259), Color(0xFFFFC04D), Color(0xFF32C95B)).forEach { color ->
+            Box(Modifier.size(9.dp).clip(CircleShape).background(color))
+        }
+    }
 }
 
 @Composable
@@ -423,53 +424,28 @@ private fun GlassBottomBar(page: Int, dark: Boolean, english: Boolean, onSelect:
         Triple(Icons.Rounded.AutoAwesome, if (english) "Gemini" else "জেমিনি", 3),
         Triple(Icons.Rounded.Settings, if (english) "Settings" else "সেটিংস", 4)
     )
-    val barShape = RoundedCornerShape(26.dp)
+    val dockShape = RoundedCornerShape(23.dp)
     Row(
-        Modifier
-            .fillMaxWidth()
-            .padding(horizontal = 16.dp, vertical = 9.dp)
-            .shadow(24.dp, barShape, ambientColor = Color(0x443E66D9))
-            .clip(barShape)
-            .background(if (dark) Color(0xF0141C2B) else Color(0xF7FFFFFF))
-            .border(1.dp, if (dark) Color(0x33FFFFFF) else Color(0x22304D7D), barShape)
-            .padding(horizontal = 7.dp, vertical = 7.dp),
-        horizontalArrangement = Arrangement.spacedBy(4.dp),
+        Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 10.dp)
+            .shadow(20.dp, dockShape, ambientColor = Color(0x55000000))
+            .clip(dockShape)
+            .background(if (dark) Color(0xF02B2E37) else Color(0xF8F8F9FB))
+            .border(1.dp, if (dark) Color(0xFF4A4E59) else Color.White, dockShape)
+            .padding(horizontal = 8.dp, vertical = 8.dp),
+        horizontalArrangement = Arrangement.spacedBy(5.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
         items.forEach { (icon, label, index) ->
             val selected = page == index
-            val tint = if (selected) ElectricBlue else if (dark) Color(0xFF8F9DB4) else Color(0xFF77839A)
-            val scale by animateFloatAsState(
-                if (selected) 1.04f else 1f,
-                spring(dampingRatio = Spring.DampingRatioMediumBouncy, stiffness = Spring.StiffnessLow),
-                label = "navScale"
-            )
-            Column(
-                Modifier
-                    .weight(1f)
-                    .scale(scale)
-                    .clip(RoundedCornerShape(19.dp))
-                    .background(if (selected) Color(0x263F75E8) else Color.Transparent)
-                    .clickable { onSelect(index) }
-                    .padding(vertical = 7.dp),
-                horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.spacedBy(3.dp)
-            ) {
-                Icon(icon, null, tint = tint, modifier = Modifier.size(if (selected) 22.dp else 20.dp))
-                Text(
-                    label,
-                    color = if (selected) (if (dark) Color.White else Color(0xFF20365F)) else tint,
-                    fontSize = 9.sp,
-                    fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
-                    maxLines = 1
-                )
-                Box(
-                    Modifier
-                        .width(if (selected) 13.dp else 4.dp)
-                        .height(3.dp)
-                        .clip(CircleShape)
-                        .background(if (selected) ElectricBlue else Color.Transparent)
-                )
+            val tint = if (selected) (if (dark) Color(0xFFB9D0FF) else Color(0xFF365F9F)) else if (dark) Color(0xFFADB3C0) else Color(0xFF7D8491)
+            val scale by animateFloatAsState(if (selected) 1.06f else 1f,
+                spring(dampingRatio = Spring.DampingRatioMediumBouncy, stiffness = Spring.StiffnessLow), label = "macDockScale")
+            Column(Modifier.weight(1f).scale(scale).clip(RoundedCornerShape(16.dp))
+                .background(if (selected) (if (dark) Color(0xFF3B465B) else Color(0xFFE2EAF7)) else Color.Transparent)
+                .clickable { onSelect(index) }.padding(vertical = 7.dp),
+                horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                Icon(icon, null, tint = tint, modifier = Modifier.size(if (selected) 21.dp else 19.dp))
+                Text(label, color = tint, fontSize = 9.sp, fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium, maxLines = 1)
             }
         }
     }
