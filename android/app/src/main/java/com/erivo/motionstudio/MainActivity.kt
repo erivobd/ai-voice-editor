@@ -113,6 +113,7 @@ class MainActivity : ComponentActivity() {
                 if (!packageManager.canRequestPackageInstalls()) {
                     Toast.makeText(this, "Allow Next Cut to install unknown apps, then tap Update Now again.", Toast.LENGTH_LONG).show()
                     startActivity(Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, Uri.parse("package:$packageName")))
+                    -1L
                 } else {
                     activeDownloadId = AppUpdater.enqueueDownload(this, update)
                     activeDownloadId
@@ -410,7 +411,9 @@ private fun NextCutApp(context: Context, onDownloadUpdate: (AppReleaseUpdate) ->
                             updateDownloadProgress = 0
                             updateDownloadStatus = if (english) "Starting secure download…" else "নিরাপদ ডাউনলোড শুরু হচ্ছে…"
                             updateProgressDialog = true
-                            updateDownloadId = onDownloadUpdate(release)
+                            val downloadId = onDownloadUpdate(release)
+                            if (downloadId > 0L) updateDownloadId = downloadId
+                            else updateDownloadStatus = if (english) "Allow app installation, then tap Update now again." else "অ্যাপ ইনস্টল করার অনুমতি দিয়ে আবার Update now চাপো।"
                         }
                     }) {
                             Text(if (english) "Update now" else "এখনই আপডেট")
