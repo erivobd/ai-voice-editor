@@ -228,55 +228,36 @@ object GitHubRepositoryClient {
         } catch (_: Exception) { null }
     }
 
-    suspend fun downloadRenderedMp4(
-        context: Context,
-        token: String,
-        run: NextCutRenderRun,
-        onProgress: (Long, Long) -> Unit
-    ): File = withContext(Dispatchers.IO) {
-        // The workflow always publishes documentary.mp4 under render-{run number}.
-        // Use the predictable public asset URL directly; this avoids an unnecessary
-        // authenticated Releases API lookup after the render has already succeeded.
-        val downloadUrl = "https://github.com/$OWNER/$REPO/releases/download/render-${run.number}/documentary.mp4"
-        val outputDir = File(context.filesDir, "nextcut-preview").apply { mkdirs() }
-        val output = File(outputDir, "NextCut-${run.number}.mp4")
-        val request = Request.Builder()
-            .url(downloadUrl)
-            .header("Accept", "application/octet-stream")
-            .header("User-Agent", "NextCut-Android")
-            .get()
-            .build()
-        http.newCall(request).execute().use { response ->
-            if (!response.isSuccessful) error("MP4 Release download failed (${response.code}).")
-            val body = response.body ?: error("Empty MP4 Release download.")
-            val total = body.contentLength()
-            body.byteStream().use { source ->
-                output.outputStream().use { target ->
-                    val buffer = ByteArray(128 * 1024)
-                    var downloaded = 0L
-                    var lastReported = 0L
-                    while (true) {
-                        val count = source.read(buffer)
-                        if (count < 0) break
-                        target.write(buffer, 0, count)
-                        downloaded += count
-                        if (downloaded - lastReported >= 2L * 1024 * 1024 ||
-                            (total > 0L && downloaded >= total)) {
-                            onProgress(downloaded, total)
-                            lastReported = downloaded
-                        }
+    fun renderedMp4Url(run: NextCutRenderRun): String =
+        "https://github.com/$OWNER/$REPO/releases/download/render-${run.number}/documentary.mp4"
+
+    // Called only after the user taps Download MP4. Preview playback uses the URL directly.
+    suspend fun downloadMp4ForSaving(context: Context, downloadUrl: String): File =
+        withContext(Dispatchers.IO) {
+            val outputDir = File(context.cacheDir, "nextcut-download").apply { mkdirs() }
+            val output = File(outputDir, "NextCut-download.mp4")
+            val request = Request.Builder()
+                .url(downloadUrl)
+                .header("Accept", "application/octet-stream")
+                .header("User-Agent", "NextCut-Android")
+                .get()
+                .build()
+            http.newCall(request).execute().use { response ->
+                if (!response.isSuccessful) error("MP4 download failed (${response.code}).")
+                val body = response.body ?: error("Empty MP4 response.")
+                body.byteStream().use { source ->
+                    output.outputStream().use { target ->
+                        source.copyTo(target, 128 * 1024)
+                        target.flush()
                     }
-                    if (downloaded > lastReported) onProgress(downloaded, total)
-                    target.flush()
                 }
             }
+            if (!output.isFile || output.length() == 0L) {
+                output.delete()
+                error("The downloaded MP4 is empty.")
+            }
+            output
         }
-        if (!output.isFile || output.length() == 0L) {
-            output.delete()
-            error("The GitHub Release MP4 download is empty.")
-        }
-        output
-    }
 
     private fun errorMessage(body: String): String =
         try { JSONObject(body).optString("message").takeIf { it.isNotBlank() } ?: body.trim().take(500).ifBlank { "Empty error response" } }
