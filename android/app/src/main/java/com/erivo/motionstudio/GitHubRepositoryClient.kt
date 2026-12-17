@@ -234,60 +234,58 @@ object GitHubRepositoryClient {
         run: NextCutRenderRun,
         onProgress: (Long, Long) -> Unit
     ): File = withContext(Dispatchers.IO) {
-            val req = request("$API/repos/$OWNER/$REPO/actions/runs/${run.id}/artifacts", token).get().build()
-            val artifact = http.newCall(req).execute().use { response ->
-                val body = response.body?.string().orEmpty()
-                if (!response.isSuccessful) error("Could not find render artifact (${response.code}).")
-                val items = JSONObject(body).optJSONArray("artifacts") ?: error("No render artifact found.")
-                (0 until items.length()).map { items.getJSONObject(it) }
-                    .firstOrNull { it.optString("name") == "next-cut-mp4-${run.number}" && !it.optBoolean("expired") }
-                    ?: error("Rendered MP4 artifact is missing or expired.")
-            }
-            val archiveUrl = artifact.getString("archive_download_url")
-            val zipFile = File(context.cacheDir, "nextcut-render-${run.number}.zip")
-            val download = request(archiveUrl, token).get().build()
-            http.newCall(download).execute().use { response ->
-                if (!response.isSuccessful) error("Preview package download failed (${response.code}).")
-                val body = response.body ?: error("Empty preview package.")
-                val total = body.contentLength()
-                body.byteStream().use { source ->
-                    zipFile.outputStream().use { target ->
-                        val buffer = ByteArray(128 * 1024)
-                        var downloaded = 0L
-                        var lastReported = 0L
-                        while (true) {
-                            val count = source.read(buffer)
-                            if (count < 0) break
-                            target.write(buffer, 0, count)
-                            downloaded += count
-                            if (downloaded - lastReported >= 2L * 1024 * 1024 || (total > 0L && downloaded >= total)) {
-                                onProgress(downloaded, total)
-                                lastReported = downloaded
-                            }
+        // Each render publishes its final MP4 directly as a dedicated GitHub Release asset.
+        val releaseUrl = "$API/repos/$OWNER/$REPO/releases/tags/render-${run.number}"
+        val release = executeJson(token, "GET", releaseUrl)
+        val assets = release.optJSONArray("assets") ?: error("Render Release has no assets.")
+        val asset = (0 until assets.length()).map { assets.getJSONObject(it) }
+            .firstOrNull {
+                it.optString("name").endsWith(".mp4", true) &&
+                    it.optLong("size", 0L) > 0L &&
+                    it.optString("state") == "uploaded"
+            } ?: error("The render Release does not contain an uploaded MP4 file.")
+        val downloadUrl = asset.optString("browser_download_url")
+            .takeIf { it.startsWith("https://github.com/") }
+            ?: error("The MP4 Release download URL is missing.")
+        val outputDir = File(context.filesDir, "nextcut-preview").apply { mkdirs() }
+        val output = File(outputDir, "NextCut-${run.number}.mp4")
+        val request = Request.Builder()
+            .url(downloadUrl)
+            .header("Accept", "application/octet-stream")
+            .header("User-Agent", "NextCut-Android")
+            .get()
+            .build()
+        http.newCall(request).execute().use { response ->
+            if (!response.isSuccessful) error("MP4 Release download failed (${response.code}).")
+            val body = response.body ?: error("Empty MP4 Release download.")
+            val total = body.contentLength()
+            body.byteStream().use { source ->
+                output.outputStream().use { target ->
+                    val buffer = ByteArray(128 * 1024)
+                    var downloaded = 0L
+                    var lastReported = 0L
+                    while (true) {
+                        val count = source.read(buffer)
+                        if (count < 0) break
+                        target.write(buffer, 0, count)
+                        downloaded += count
+                        if (downloaded - lastReported >= 2L * 1024 * 1024 ||
+                            (total > 0L && downloaded >= total)) {
+                            onProgress(downloaded, total)
+                            lastReported = downloaded
                         }
-                        if (downloaded > lastReported) onProgress(downloaded, total)
                     }
+                    if (downloaded > lastReported) onProgress(downloaded, total)
+                    target.flush()
                 }
             }
-            // Keep the preview in app-private cache. It is NOT saved to Downloads/Gallery.
-            val outputDir = File(context.filesDir, "nextcut-preview")
-            outputDir.mkdirs()
-            var output: File? = null
-            ZipInputStream(BufferedInputStream(zipFile.inputStream())).use { zip ->
-                var entry = zip.nextEntry
-                while (entry != null) {
-                    if (!entry.isDirectory && entry.name.substringAfterLast('/').endsWith(".mp4", true)) {
-                        val candidate = File(outputDir, "NextCut-${System.currentTimeMillis()}.mp4")
-                        candidate.outputStream().use { target -> zip.copyTo(target) }
-                        if (candidate.length() > 0) output = candidate else candidate.delete()
-                    }
-                    zip.closeEntry()
-                    entry = zip.nextEntry
-                }
-            }
-            zipFile.delete()
-            output ?: error("The render artifact did not contain an MP4 file.")
         }
+        if (!output.isFile || output.length() == 0L) {
+            output.delete()
+            error("The GitHub Release MP4 download is empty.")
+        }
+        output
+    }
 
     private fun errorMessage(body: String): String =
         try { JSONObject(body).optString("message", "Unknown GitHub error") } catch (_: Exception) { "Unknown GitHub error" }
