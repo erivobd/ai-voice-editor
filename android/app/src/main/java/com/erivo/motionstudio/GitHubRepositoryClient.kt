@@ -269,4 +269,3 @@ object GitHubRepositoryClient {
     private fun errorMessage(body: String): String =
         try { JSONObject(body).optString("message", "Unknown GitHub error") } catch (_: Exception) { "Unknown GitHub error" }
 }
-}
