@@ -181,7 +181,7 @@ private fun NextCutApp(context: Context, onDownloadUpdate: (AppReleaseUpdate) ->
         WorkInfo.State.BLOCKED -> "Render is waiting to start…"
         else -> null
     }
-    val renderedFile = renderWork?.outputData?.getString("file_path")
+    val renderedFile = renderWork?.outputData?.getString("preview_url")
     val dark = prefs?.get(KEY_DARK) ?: true
     val english = prefs?.get(KEY_ENGLISH) ?: false
 
@@ -351,7 +351,8 @@ private fun NextCutApp(context: Context, onDownloadUpdate: (AppReleaseUpdate) ->
                             english, rendering, renderProgress, renderStatus, renderedFile, renderWork?.state?.name ?: "IDLE",
                             onSaveRenderedFile = { path ->
                                 scope.launch {
-                                    val saved = withContext(Dispatchers.IO) { saveRenderedVideoToGallery(context, path) }
+                                    val downloaded = withContext(Dispatchers.IO) { GitHubRepositoryClient.downloadMp4ForSaving(context, path) }
+                                    val saved = withContext(Dispatchers.IO) { saveRenderedVideoToGallery(context, downloaded.absolutePath) }
                                     Toast.makeText(context, if (saved) {
                                         if (english) "MP4 saved to Movies/Next Cut." else "MP4 Movies/Next Cut ফোল্ডারে সেভ হয়েছে।"
                                     } else {
@@ -1001,11 +1002,11 @@ private fun RenderStatusPage(
     renderedFile: String?, workState: String, onSaveRenderedFile: (String) -> Unit
 ) {
     val context = androidx.compose.ui.platform.LocalContext.current
-    val previewFile = renderedFile?.let(::File)?.takeIf { it.exists() && it.length() > 0L }
-    val player = remember(previewFile?.absolutePath) {
-        previewFile?.let { file ->
+    val previewUrl = renderedFile?.takeIf { it.startsWith("https://") }
+    val player = remember(previewUrl) {
+        previewUrl?.let { url ->
             ExoPlayer.Builder(context).build().apply {
-                setMediaItem(MediaItem.fromUri(Uri.fromFile(file)))
+                setMediaItem(MediaItem.fromUri(Uri.parse(url)))
                 prepare()
                 playWhenReady = false
             }
@@ -1046,7 +1047,7 @@ private fun RenderStatusPage(
                 }
             }
         }
-        if (previewFile != null && player != null) item {
+        if (previewUrl != null && player != null) item {
             GlassPanel(Modifier.fillMaxWidth(), radius = 24) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Icon(Icons.Rounded.Movie, null, tint = Mint, modifier = Modifier.size(22.dp))
@@ -1068,7 +1069,7 @@ private fun RenderStatusPage(
                     modifier = Modifier.fillMaxWidth().aspectRatio(16f / 9f).clip(RoundedCornerShape(16.dp))
                 )
                 Button(
-                    onClick = { onSaveRenderedFile(previewFile.absolutePath) },
+                    onClick = { onSaveRenderedFile(previewUrl) },
                     modifier = Modifier.fillMaxWidth().height(50.dp),
                     shape = RoundedCornerShape(16.dp),
                     colors = ButtonDefaults.buttonColors(containerColor = Mint, contentColor = Color(0xFF06241B))
