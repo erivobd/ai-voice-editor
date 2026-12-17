@@ -227,8 +227,12 @@ object GitHubRepositoryClient {
         } catch (_: Exception) { null }
     }
 
-    suspend fun downloadRenderedMp4(context: Context, token: String, run: NextCutRenderRun): File =
-        withContext(Dispatchers.IO) {
+    suspend fun downloadRenderedMp4(
+        context: Context,
+        token: String,
+        run: NextCutRenderRun,
+        onProgress: (Long, Long) -> Unit
+    ): File = withContext(Dispatchers.IO) {
             val req = request("$API/repos/$OWNER/$REPO/actions/runs/${run.id}/artifacts", token).get().build()
             val artifact = http.newCall(req).execute().use { response ->
                 val body = response.body?.string().orEmpty()
@@ -242,12 +246,25 @@ object GitHubRepositoryClient {
             val zipFile = File(context.cacheDir, "nextcut-render-${run.number}.zip")
             val download = request(archiveUrl, token).get().build()
             http.newCall(download).execute().use { response ->
-                if (!response.isSuccessful) error("MP4 download failed (${response.code}).")
-                response.body?.byteStream()?.use { source ->
-                    zipFile.outputStream().use { target -> source.copyTo(target) }
-                } ?: error("Empty artifact download.")
+                if (!response.isSuccessful) error("Preview package download failed (${response.code}).")
+                val body = response.body ?: error("Empty preview package.")
+                val total = body.contentLength()
+                body.byteStream().use { source ->
+                    zipFile.outputStream().use { target ->
+                        val buffer = ByteArray(128 * 1024)
+                        var downloaded = 0L
+                        while (true) {
+                            val count = source.read(buffer)
+                            if (count < 0) break
+                            target.write(buffer, 0, count)
+                            downloaded += count
+                            onProgress(downloaded, total)
+                        }
+                    }
+                }
             }
-            val outputDir = File(context.getExternalFilesDir(null) ?: context.filesDir, "NextCut")
+            // Keep the preview in app-private cache. It is NOT saved to Downloads/Gallery.
+            val outputDir = File(context.cacheDir, "nextcut-preview")
             outputDir.mkdirs()
             var output: File? = null
             ZipInputStream(BufferedInputStream(zipFile.inputStream())).use { zip ->
