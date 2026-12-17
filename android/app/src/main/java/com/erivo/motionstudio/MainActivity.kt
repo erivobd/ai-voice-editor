@@ -471,7 +471,7 @@ private fun NextCutApp(context: Context, onDownloadUpdate: (AppReleaseUpdate) ->
                                 val id = updateDownloadId
                                 if (id != null) onInstallUpdate(id)
                             }) {
-                                Icon(Icons.Rounded.InstallMobile, null)
+                                Icon(Icons.Rounded.SystemUpdate, null)
                                 Spacer(Modifier.width(7.dp))
                                 Text(if (english) "Install" else "ইনস্টল")
                             }
