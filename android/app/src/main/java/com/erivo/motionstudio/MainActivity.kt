@@ -877,7 +877,7 @@ private fun HomePage(
                                         Text(if (english) "Preparing cloud render…" else "ক্লাউড রেন্ডার প্রস্তুত হচ্ছে…", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 10.sp)
                                     }
                                 }
-                                if (renderedFile != null) Text(renderedFile.orEmpty(), color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 9.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                                if (renderedFile != null) Text(if (english) "Preview ready. Open the Render tab to watch and save your video." else "প্রিভিউ তৈরি। Render ট্যাবে গিয়ে ভিডিও দেখে তারপর সেভ করো।", color = Mint, fontSize = 10.sp, lineHeight = 15.sp)
                             }
                         }
                     }
