@@ -179,20 +179,22 @@ jobs:
           JOB_DIR: ${{ steps.job.outputs.dir }}
         run: |
           node <<'JS'
-          const api = "https://api.github.com/repos/erivobd/ai-voice-editor/contents";
-          const path = `${process.env.JOB_DIR}/progress.json`;
-          const headers = { Authorization: `Bearer ${process.env.GH_TOKEN}`, Accept: "application/vnd.github+json", "X-GitHub-Api-Version": "2022-11-28" };
-          const get = await fetch(`${api}/${path}?ref=main`, { headers });
-          if (!get.ok) throw new Error(`Could not read render progress: ${get.status}`);
-          const current = await get.json();
-          const payload = { percent: 97, phase: "Preview ready", message: "MP4 package is ready. Preparing in-app preview.", updatedAt: new Date().toISOString() };
-          const put = await fetch(`${api}/${path}`, {
-            method: "PUT",
-            headers: { ...headers, "Content-Type": "application/json" },
-            body: JSON.stringify({ message: "[skip ci] Next Cut preview package ready", content: Buffer.from(JSON.stringify(payload)).toString("base64"), branch: "main", sha: current.sha })
-          });
-          if (!put.ok) throw new Error(`Could not publish preview-ready state: ${put.status} ${await put.text()}`);
-          console.log("Preview package is ready for the app.");
+          (async () => {
+            const api = "https://api.github.com/repos/erivobd/ai-voice-editor/contents";
+            const path = `${process.env.JOB_DIR}/progress.json`;
+            const headers = { Authorization: `Bearer ${process.env.GH_TOKEN}`, Accept: "application/vnd.github+json", "X-GitHub-Api-Version": "2022-11-28" };
+            const get = await fetch(`${api}/${path}?ref=main`, { headers });
+            if (!get.ok) throw new Error(`Could not read render progress: ${get.status}`);
+            const current = await get.json();
+            const payload = { percent: 97, phase: "Preview ready", message: "MP4 package is ready. Preparing in-app preview.", updatedAt: new Date().toISOString() };
+            const put = await fetch(`${api}/${path}`, {
+              method: "PUT",
+              headers: { ...headers, "Content-Type": "application/json" },
+              body: JSON.stringify({ message: "[skip ci] Next Cut preview package ready", content: Buffer.from(JSON.stringify(payload)).toString("base64"), branch: "main", sha: current.sha })
+            });
+            if (!put.ok) throw new Error(`Could not publish preview-ready state: ${put.status} ${await put.text()}`);
+            console.log("Preview package is ready for the app.");
+          })().catch(error => { console.error(error); process.exit(1); });
           JS
 
       - name: Send render completion email
