@@ -181,14 +181,22 @@ jobs:
               raise SystemExit(f"Job manifest missing after render: {p}")
           print("Completed progress-enabled render for", json.loads(p.read_text())["jobId"])
           PY
-      - name: Upload rendered MP4 artifact
-        uses: actions/upload-artifact@v4
+      - name: Publish MP4 as a GitHub Release asset
+        uses: softprops/action-gh-release@v2
         with:
-          name: next-cut-mp4-${{ github.run_number }}
-          path: "*.mp4"
-          if-no-files-found: error
-          compression-level: 0
-          retention-days: 7
+          tag_name: render-${{ github.run_number }}
+          name: Next Cut Render #${{ github.run_number }}
+          body: |
+            Completed Next Cut video render.
+
+            This release contains the final MP4 output for the matching render run.
+          files: ${{ github.workspace }}/*.mp4
+          prerelease: true
+          draft: false
+          fail_on_unmatched_files: true
+          generate_release_notes: false
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
 
       - name: Mark preview package ready
         if: success()
