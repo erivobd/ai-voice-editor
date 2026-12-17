@@ -24,7 +24,7 @@ class NextCutRenderWorker(
         const val UNIQUE_WORK_NAME = "nextcut-cloud-render"
         const val TAG = "nextcut-render"
         const val KEY_ZIP_URI = "zip_uri"
-        private const val CHANNEL_ID = "nextcut_render"
+        private const val CHANNEL_ID = "nextcut_render_v2"
         private const val NOTIFICATION_ID = 7401
     }
 
@@ -98,8 +98,8 @@ class NextCutRenderWorker(
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
             val manager = applicationContext.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
             manager.createNotificationChannel(
-                NotificationChannel(CHANNEL_ID, "Next Cut render", NotificationManager.IMPORTANCE_LOW).apply {
-                    description = "Shows cloud video rendering progress"
+                NotificationChannel(CHANNEL_ID, "Next Cut notifications", NotificationManager.IMPORTANCE_DEFAULT).apply {
+                    description = "Shows upload and cloud video rendering progress"
                 }
             )
         }
@@ -118,6 +118,8 @@ class NextCutRenderWorker(
             .setContentIntent(openApp)
             .setOngoing(!finished)
             .setOnlyAlertOnce(true)
+            .setPriority(NotificationCompat.PRIORITY_DEFAULT)
+            .setCategory(NotificationCompat.CATEGORY_PROGRESS)
             .setProgress(100, progress.coerceIn(0, 100), !finished && progress == 0)
             .build()
         return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
