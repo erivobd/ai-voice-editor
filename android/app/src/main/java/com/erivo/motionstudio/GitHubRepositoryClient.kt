@@ -231,7 +231,7 @@ object GitHubRepositoryClient {
         context: Context,
         token: String,
         run: NextCutRenderRun,
-        onProgress: suspend (Long, Long) -> Unit
+        onProgress: (Long, Long) -> Unit
     ): File = withContext(Dispatchers.IO) {
             val req = request("$API/repos/$OWNER/$REPO/actions/runs/${run.id}/artifacts", token).get().build()
             val artifact = http.newCall(req).execute().use { response ->
