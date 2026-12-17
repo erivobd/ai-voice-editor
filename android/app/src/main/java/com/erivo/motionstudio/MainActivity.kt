@@ -94,17 +94,12 @@ class MainActivity : ComponentActivity() {
             val completedId = intent?.getLongExtra(DownloadManager.EXTRA_DOWNLOAD_ID, -1L) ?: -1L
             if (completedId != activeDownloadId) return
             val manager = getSystemService(Context.DOWNLOAD_SERVICE) as DownloadManager
-            val uri = manager.getUriForDownloadedFile(completedId)
-            if (uri == null) {
-                Toast.makeText(this@MainActivity, "Update download failed. Please try again.", Toast.LENGTH_LONG).show()
-                return
+            val query = DownloadManager.Query().setFilterById(completedId)
+            manager.query(query)?.use { cursor ->
+                if (cursor.moveToFirst() && cursor.getInt(cursor.getColumnIndexOrThrow(DownloadManager.COLUMN_STATUS)) == DownloadManager.STATUS_FAILED) {
+                    Toast.makeText(this@MainActivity, "Update download failed. Please try again.", Toast.LENGTH_LONG).show()
+                }
             }
-            val installIntent = Intent(Intent.ACTION_VIEW).apply {
-                setDataAndType(uri, "application/vnd.android.package-archive")
-                addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_ACTIVITY_NEW_TASK)
-            }
-            try { startActivity(installIntent) }
-            catch (_: Exception) { Toast.makeText(this@MainActivity, "Could not open APK installer.", Toast.LENGTH_LONG).show() }
         }
     }
 
@@ -116,13 +111,25 @@ class MainActivity : ComponentActivity() {
         enableEdgeToEdge()
         setContent {
             NextCutApp(applicationContext, onDownloadUpdate = { update ->
+                activeDownloadId = AppUpdater.enqueueDownload(this, update)
+                activeDownloadId
+            }, onInstallUpdate = { downloadId ->
                 if (!packageManager.canRequestPackageInstalls()) {
-                    Toast.makeText(this, "Allow Next Cut to install unknown apps, then tap Update Now again.", Toast.LENGTH_LONG).show()
+                    Toast.makeText(this, "Allow Next Cut to install unknown apps, then tap Install again.", Toast.LENGTH_LONG).show()
                     startActivity(Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, Uri.parse("package:$packageName")))
-                    -1L
                 } else {
-                    activeDownloadId = AppUpdater.enqueueDownload(this, update)
-                    activeDownloadId
+                    val manager = getSystemService(Context.DOWNLOAD_SERVICE) as DownloadManager
+                    val uri = manager.getUriForDownloadedFile(downloadId)
+                    if (uri == null) {
+                        Toast.makeText(this, "Downloaded APK not found. Please download again.", Toast.LENGTH_LONG).show()
+                    } else {
+                        val installIntent = Intent(Intent.ACTION_VIEW).apply {
+                            setDataAndType(uri, "application/vnd.android.package-archive")
+                            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_ACTIVITY_NEW_TASK)
+                        }
+                        try { startActivity(installIntent) }
+                        catch (_: Exception) { Toast.makeText(this, "Could not open APK installer.", Toast.LENGTH_LONG).show() }
+                    }
                 }
             })
         }
@@ -135,7 +142,7 @@ class MainActivity : ComponentActivity() {
 }
 
 @Composable
-private fun NextCutApp(context: Context, onDownloadUpdate: (AppReleaseUpdate) -> Long) {
+private fun NextCutApp(context: Context, onDownloadUpdate: (AppReleaseUpdate) -> Long, onInstallUpdate: (Long) -> Unit) {
     val scope = rememberCoroutineScope()
     val prefs by context.settingsStore.data.collectAsState(initial = null)
     var page by remember { mutableIntStateOf(0) }
@@ -233,7 +240,7 @@ private fun NextCutApp(context: Context, onDownloadUpdate: (AppReleaseUpdate) ->
                         DownloadManager.STATUS_PENDING -> updateDownloadStatus = if (english) "Waiting to download…" else "ডাউনলোড শুরু হওয়ার অপেক্ষায়…"
                         DownloadManager.STATUS_RUNNING -> updateDownloadStatus = if (english) "Downloading update package…" else "আপডেট ডাউনলোড হচ্ছে…"
                         DownloadManager.STATUS_PAUSED -> updateDownloadStatus = if (english) "Download paused. Waiting for network…" else "ডাউনলোড সাময়িক থেমেছে, নেটওয়ার্কের অপেক্ষায়…"
-                        DownloadManager.STATUS_SUCCESSFUL -> { updateDownloadProgress = 100; updateDownloadStatus = if (english) "Download complete. Opening installer…" else "ডাউনলোড সম্পন্ন। ইনস্টলার খোলা হচ্ছে…"; finished = true }
+                        DownloadManager.STATUS_SUCCESSFUL -> { updateDownloadProgress = 100; updateDownloadStatus = if (english) "Download complete. Tap Install." else "ডাউনলোড সম্পন্ন। Install চাপো।"; finished = true }
                         DownloadManager.STATUS_FAILED -> { updateDownloadStatus = if (english) "Download failed. Please try again." else "ডাউনলোড ব্যর্থ হয়েছে। আবার চেষ্টা করো।"; finished = true }
                     }
                 } else {
@@ -455,17 +462,30 @@ private fun NextCutApp(context: Context, onDownloadUpdate: (AppReleaseUpdate) ->
                                 Text("$updateDownloadProgress%", fontWeight = FontWeight.Bold, color = ElectricBlue)
                             }
                             LinearProgressIndicator(progress = { updateDownloadProgress / 100f }, modifier = Modifier.fillMaxWidth().height(8.dp).clip(CircleShape), trackColor = MaterialTheme.colorScheme.surfaceVariant)
-                            Text(if (english) "Keep the app open while the package downloads. The installer will open when it is ready." else "ডাউনলোড শেষ হওয়া পর্যন্ত অ্যাপ খোলা রাখতে পারো। প্রস্তুত হলে ইনস্টলার নিজে থেকেই খুলবে।", fontSize = 10.sp, lineHeight = 15.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            Text(if (english) "Download the APK, then tap Install to open Android's installer." else "APK ডাউনলোড শেষ হলে Install চাপলে Android installer খুলবে।", fontSize = 10.sp, lineHeight = 15.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
                         }
                     },
                     confirmButton = {
-                        TextButton(onClick = { updateProgressDialog = false }) {
-                            Text(if (english) "Hide" else "লুকাও")
+                        if (updateDownloadProgress >= 100 && updateDownloadStatus.contains("complete", true).or(updateDownloadStatus.contains("সম্পন্ন"))) {
+                            Button(onClick = {
+                                val id = updateDownloadId
+                                if (id != null) onInstallUpdate(id)
+                            }) {
+                                Icon(Icons.Rounded.InstallMobile, null)
+                                Spacer(Modifier.width(7.dp))
+                                Text(if (english) "Install" else "ইনস্টল")
+                            }
+                        } else {
+                            TextButton(onClick = { updateProgressDialog = false }) {
+                                Text(if (english) "Hide" else "লুকাও")
+                            }
                         }
                     },
                     dismissButton = {
                         if (updateDownloadStatus.contains("failed", true) || updateDownloadStatus.contains("ব্যর্থ")) {
                             TextButton(onClick = { updateProgressDialog = false; updateDownloadId = null; updateDialog = true }) { Text(if (english) "Retry" else "আবার চেষ্টা" ) }
+                        } else if (updateDownloadProgress >= 100) {
+                            TextButton(onClick = { updateProgressDialog = false }) { Text(if (english) "Later" else "পরে") }
                         }
                     }
                 )
