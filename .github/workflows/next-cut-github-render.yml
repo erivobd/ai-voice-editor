@@ -113,21 +113,37 @@ jobs:
           function enqueuePublish(percent, phase, message, extra = {}) {
             if (percent <= lastPublishedPercent) return publishQueue;
             lastPublishedPercent = percent;
-            publishQueue = publishQueue.then(() => publish(percent, phase, message, extra));
+            publishQueue = publishQueue.then(() => publish(percent, phase, message, extra)).catch(error => { console.warn("Progress telemetry error ignored:", error.message); });
             return publishQueue;
           }
           async function publish(percent, phase, message, extra = {}) {
             const payload = { percent, phase, message, updatedAt: new Date().toISOString(), ...extra };
             const headers = { Authorization: `Bearer ${token}`, Accept: "application/vnd.github+json", "X-GitHub-Api-Version": "2022-11-28" };
-            const get = await fetch(`${api}/${progressPath}?ref=main`, { headers });
-            let sha;
-            if (get.ok) sha = (await get.json()).sha;
-            else if (get.status !== 404) throw new Error(`Progress read failed: ${get.status}`);
-            const put = await fetch(`${api}/${progressPath}`, {
-              method: "PUT", headers: { ...headers, "Content-Type": "application/json" },
-              body: JSON.stringify({ message: `[skip ci] Next Cut progress: ${phase} ${percent}%`, content: Buffer.from(JSON.stringify(payload)).toString("base64"), branch: "main", ...(sha ? { sha } : {}) })
-            });
-            if (!put.ok) throw new Error(`Progress publish failed: ${put.status} ${await put.text()}`);
+            for (let attempt = 0; attempt < 5; attempt++) {
+              try {
+                const get = await fetch(`${api}/${progressPath}?ref=main`, { headers });
+                let sha;
+                if (get.ok) sha = (await get.json()).sha;
+                else if (get.status !== 404) throw new Error(`Progress read failed: ${get.status}`);
+                const put = await fetch(`${api}/${progressPath}`, {
+                  method: "PUT", headers: { ...headers, "Content-Type": "application/json" },
+                  body: JSON.stringify({ message: `[skip ci] Next Cut progress: ${phase} ${percent}%`, content: Buffer.from(JSON.stringify(payload)).toString("base64"), branch: "main", ...(sha ? { sha } : {}) })
+                });
+                if (put.ok) return true;
+                const detail = await put.text();
+                const retryable = put.status === 409 || put.status === 422 || put.status === 429 || put.status >= 500;
+                if (!retryable || attempt === 4) throw new Error(`Progress publish failed: ${put.status} ${detail}`);
+                console.warn(`Progress update conflict (attempt ${attempt + 1}); refreshing file SHA and retrying.`);
+              } catch (error) {
+                if (attempt === 4) {
+                  console.warn(`Progress telemetry skipped; video rendering will continue: ${error.message}`);
+                  return false;
+                }
+                console.warn(`Progress telemetry retry ${attempt + 1}: ${error.message}`);
+              }
+              await new Promise(resolve => setTimeout(resolve, 400 * (attempt + 1)));
+            }
+            return false;
           }
           const root = process.env.PROJECT_ROOT;
           const entryPoint = path.resolve(root, process.env.ENTRY);
@@ -174,6 +190,7 @@ jobs:
 
       - name: Mark preview package ready
         if: success()
+        continue-on-error: true
         env:
           GH_TOKEN: ${{ github.token }}
           JOB_DIR: ${{ steps.job.outputs.dir }}
