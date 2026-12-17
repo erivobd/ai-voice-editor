@@ -80,12 +80,12 @@ import java.util.zip.ZipFile
 private val Context.settingsStore by preferencesDataStore(name = "next_cut_settings")
 private val KEY_DARK = booleanPreferencesKey("dark_theme")
 private val KEY_ENGLISH = booleanPreferencesKey("english_language")
-private val ElectricBlue = Color(0xFF8FB8FF)
-private val Violet = Color(0xFFC2A8FF)
-private val Mint = Color(0xFF8ADBC5)
-private val Night = Color(0xFF17191F)
-private val MacGraphite = Color(0xFF202229)
-private val MacSilver = Color(0xFFB7C0D0)
+private val ElectricBlue = Color(0xFFD8B4FE)
+private val Violet = Color(0xFFC4B5FD)
+private val Mint = Color(0xFFE9D5FF)
+private val Night = Color(0xFF171020)
+private val MacGraphite = Color(0xFF241A31)
+private val MacSilver = Color(0xFFD8C9E8)
 
 class MainActivity : ComponentActivity() {
     private var activeDownloadId = -1L
@@ -263,26 +263,26 @@ private fun NextCutApp(context: Context, onDownloadUpdate: (AppReleaseUpdate) ->
     }
 
     val scheme = if (dark) darkColorScheme(
-        primary = ElectricBlue, onPrimary = Color(0xFF17202F),
-        secondary = Violet, onSecondary = Color(0xFF211A32),
-        background = Color(0xFF17191F), onBackground = Color(0xFFF1F2F5),
-        surface = Color(0xFF252831), onSurface = Color(0xFFF1F2F5),
-        surfaceVariant = Color(0xFF30343F), onSurfaceVariant = Color(0xFFB9BFCC),
-        outline = Color(0xFF555B68), error = Color(0xFFFF9298), onError = Color(0xFF35171A)
+        primary = ElectricBlue, onPrimary = Color(0xFF241331),
+        secondary = Violet, onSecondary = Color(0xFF28183A),
+        background = Color(0xFF171020), onBackground = Color(0xFFF8F1FF),
+        surface = Color(0xFF241A31), onSurface = Color(0xFFF8F1FF),
+        surfaceVariant = Color(0xFF342541), onSurfaceVariant = Color(0xFFD0C2DF),
+        outline = Color(0xFF655174), error = Color(0xFFFF9298), onError = Color(0xFF35171A)
     ) else lightColorScheme(
-        primary = Color(0xFF4778C8), onPrimary = Color.White,
-        secondary = Color(0xFF7659B5), onSecondary = Color.White,
-        background = Color(0xFFE7E9EE), onBackground = Color(0xFF252A34),
-        surface = Color(0xFFF7F8FA), onSurface = Color(0xFF252A34),
-        surfaceVariant = Color(0xFFE0E3E9), onSurfaceVariant = Color(0xFF596170),
-        outline = Color(0xFFB9BFCA), error = Color(0xFFB42335), onError = Color.White
+        primary = Color(0xFF8B5CF6), onPrimary = Color.White,
+        secondary = Color(0xFF9B7ED0), onSecondary = Color.White,
+        background = Color(0xFFF7F1FF), onBackground = Color(0xFF30233D),
+        surface = Color(0xFFFFFBFF), onSurface = Color(0xFF30233D),
+        surfaceVariant = Color(0xFFEDE3F8), onSurfaceVariant = Color(0xFF6C5B7B),
+        outline = Color(0xFFD5C5E5), error = Color(0xFFB42335), onError = Color.White
     )
 
     SideEffect {
         val activity = context as? ComponentActivity
         activity?.window?.let { window ->
-            window.statusBarColor = (if (dark) Color(0xFF080B13) else Color(0xFFF3F6FC)).toArgb()
-            window.navigationBarColor = (if (dark) Color(0xFF080B13) else Color(0xFFF3F6FC)).toArgb()
+            window.statusBarColor = (if (dark) Color(0xFF171020) else Color(0xFFF7F1FF)).toArgb()
+            window.navigationBarColor = (if (dark) Color(0xFF171020) else Color(0xFFF7F1FF)).toArgb()
             val controller = WindowCompat.getInsetsController(window, window.decorView)
             controller.isAppearanceLightStatusBars = !dark
             controller.isAppearanceLightNavigationBars = !dark
@@ -498,9 +498,9 @@ private fun NextCutApp(context: Context, onDownloadUpdate: (AppReleaseUpdate) ->
 @Composable
 private fun AmbientGlow() {
     Canvas(Modifier.fillMaxSize()) {
-        drawRect(Brush.verticalGradient(listOf(Color(0xFF252A35), Color(0xFF17191F), Color(0xFF111318))))
-        drawCircle(Brush.radialGradient(listOf(Color(0x224D76B8), Color.Transparent), center = Offset(size.width * .85f, size.height * .08f), radius = size.width * .75f), radius = size.width * .75f, center = Offset(size.width * .85f, size.height * .08f))
-        drawCircle(Brush.radialGradient(listOf(Color(0x1D8E76B8), Color.Transparent), center = Offset(size.width * .08f, size.height * .72f), radius = size.width * .62f), radius = size.width * .62f, center = Offset(size.width * .08f, size.height * .72f))
+        drawRect(Brush.verticalGradient(listOf(Color(0xFF30213F), Color(0xFF171020), Color(0xFF100B17))))
+        drawCircle(Brush.radialGradient(listOf(Color(0x33B78AFF), Color.Transparent), center = Offset(size.width * .85f, size.height * .08f), radius = size.width * .75f), radius = size.width * .75f, center = Offset(size.width * .85f, size.height * .08f))
+        drawCircle(Brush.radialGradient(listOf(Color(0x229B7ED0), Color.Transparent), center = Offset(size.width * .08f, size.height * .72f), radius = size.width * .62f), radius = size.width * .62f, center = Offset(size.width * .08f, size.height * .72f))
     }
 }
 
@@ -548,19 +548,19 @@ private fun GlassBottomBar(page: Int, dark: Boolean, english: Boolean, onSelect:
         Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 10.dp)
             .shadow(20.dp, dockShape, ambientColor = Color(0x55000000))
             .clip(dockShape)
-            .background(if (dark) Color(0xF02B2E37) else Color(0xF8F8F9FB))
-            .border(1.dp, if (dark) Color(0xFF4A4E59) else Color.White, dockShape)
+            .background(if (dark) Color(0xF0241931) else Color(0xF8F8F9FB))
+            .border(1.dp, if (dark) Color(0xFF59456D) else Color.White, dockShape)
             .padding(horizontal = 8.dp, vertical = 8.dp),
         horizontalArrangement = Arrangement.spacedBy(5.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
         items.forEach { (icon, label, index) ->
             val selected = page == index
-            val tint = if (selected) (if (dark) Color(0xFFB9D0FF) else Color(0xFF365F9F)) else if (dark) Color(0xFFADB3C0) else Color(0xFF7D8491)
+            val tint = if (selected) (if (dark) Color(0xFFE3CCFF) else Color(0xFF7652A8)) else if (dark) Color(0xFFADB3C0) else Color(0xFF7D8491)
             val scale by animateFloatAsState(if (selected) 1.06f else 1f,
                 spring(dampingRatio = Spring.DampingRatioMediumBouncy, stiffness = Spring.StiffnessLow), label = "macDockScale")
             Column(Modifier.weight(1f).scale(scale).clip(RoundedCornerShape(16.dp))
-                .background(if (selected) (if (dark) Color(0xFF3B465B) else Color(0xFFE2EAF7)) else Color.Transparent)
+                .background(if (selected) (if (dark) Color(0xFF49345F) else Color(0xFFEBDDFF)) else Color.Transparent)
                 .clickable { onSelect(index) }.padding(vertical = 7.dp),
                 horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(3.dp)) {
                 Icon(icon, null, tint = tint, modifier = Modifier.size(if (selected) 21.dp else 19.dp))
@@ -680,7 +680,7 @@ private fun RenderProgressOverlay(progress: Int, status: String, english: Boolea
         safeProgress >= 3 -> 1
         else -> 0
     }
-    Box(Modifier.fillMaxSize().background(Color(0xFF080B13)).padding(WindowInsets.safeDrawing.asPaddingValues())) {
+    Box(Modifier.fillMaxSize().background(Color(0xFF171020)).padding(WindowInsets.safeDrawing.asPaddingValues())) {
         Canvas(Modifier.fillMaxSize()) {
             drawCircle(Brush.radialGradient(listOf(Color(0x443D6FFF), Color.Transparent), Offset(size.width * .85f, size.height * .12f), size.width * .78f), size.width * .78f, Offset(size.width * .85f, size.height * .12f))
             drawCircle(Brush.radialGradient(listOf(Color(0x339B70FF), Color.Transparent), Offset(size.width * .08f, size.height * .72f), size.width * .62f), size.width * .62f, Offset(size.width * .08f, size.height * .72f))
@@ -690,7 +690,7 @@ private fun RenderProgressOverlay(progress: Int, status: String, english: Boolea
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text("NEXT CUT", color = Color.White, fontWeight = FontWeight.Black, letterSpacing = 2.4.sp, fontSize = 16.sp)
                     Spacer(Modifier.weight(1f))
-                    Box(Modifier.clip(CircleShape).background(Color(0x225D8CFF)).border(1.dp, Color(0x665D8CFF), CircleShape).padding(horizontal = 11.dp, vertical = 7.dp)) {
+                    Box(Modifier.clip(CircleShape).background(Color(0x225D8CFF)).border(1.dp, Color(0x66B78AFF), CircleShape).padding(horizontal = 11.dp, vertical = 7.dp)) {
                         Text(if (english) "CLOUD RENDER" else "ক্লাউড রেন্ডার", color = Color(0xFF9CB8FF), fontSize = 9.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.sp)
                     }
                 }
@@ -724,7 +724,7 @@ private fun RenderProgressOverlay(progress: Int, status: String, english: Boolea
                         val complete = index < phaseIndex
                         val active = index == phaseIndex
                         Row(verticalAlignment = Alignment.CenterVertically) {
-                            Box(Modifier.size(39.dp).clip(RoundedCornerShape(13.dp)).background(if (complete) Color(0x2255E0B5) else if (active) Color(0x335D8CFF) else Color(0x1FFFFFFF)).border(1.dp, if (complete) Color(0x6655E0B5) else if (active) Color(0x665D8CFF) else Color(0x22FFFFFF), RoundedCornerShape(13.dp)), contentAlignment = Alignment.Center) {
+                            Box(Modifier.size(39.dp).clip(RoundedCornerShape(13.dp)).background(if (complete) Color(0x2255E0B5) else if (active) Color(0x335D8CFF) else Color(0x1FFFFFFF)).border(1.dp, if (complete) Color(0x6655E0B5) else if (active) Color(0x66B78AFF) else Color(0x22FFFFFF), RoundedCornerShape(13.dp)), contentAlignment = Alignment.Center) {
                                 if (complete) Icon(Icons.Rounded.Check, null, tint = Mint, modifier = Modifier.size(19.dp))
                                 else Icon(step.third, null, tint = if (active) Color(0xFF9CB8FF) else Color(0xFF71809A), modifier = Modifier.size(19.dp))
                             }
@@ -806,7 +806,7 @@ private fun HomePage(
                         Text(if (english) "Start your next\nmasterpiece." else "তৈরি করো তোমার\nপরবর্তী মাস্টারপিস।", fontSize = 23.sp, lineHeight = 27.sp, fontWeight = FontWeight.Bold)
                     }
                     Box(Modifier.size(74.dp).clip(RoundedCornerShape(24.dp)).background(Brush.linearGradient(listOf(Color(0x554D7DFF), Color(0x448D63F7)))), contentAlignment = Alignment.Center) {
-                        Icon(Icons.Rounded.Movie, null, tint = Color(0xFFB8C9FF), modifier = Modifier.size(39.dp))
+                        Icon(Icons.Rounded.Movie, null, tint = Color(0xFFE0C9FF), modifier = Modifier.size(39.dp))
                     }
                 }
                 Spacer(Modifier.height(18.dp))
@@ -819,7 +819,7 @@ private fun HomePage(
         item {
             GlassPanel(Modifier.fillMaxWidth(), radius = 28) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    Box(Modifier.size(42.dp).clip(RoundedCornerShape(14.dp)).background(Color(0x263F7BFF)), contentAlignment = Alignment.Center) {
+                    Box(Modifier.size(42.dp).clip(RoundedCornerShape(14.dp)).background(Color(0x26B78AFF)), contentAlignment = Alignment.Center) {
                         Icon(Icons.Rounded.FolderZip, null, tint = ElectricBlue, modifier = Modifier.size(23.dp))
                     }
                     Spacer(Modifier.width(11.dp))
@@ -832,7 +832,7 @@ private fun HomePage(
                 Spacer(Modifier.height(16.dp))
                 OutlinedButton(
                     onClick = onPick, modifier = Modifier.fillMaxWidth().height(52.dp),
-                    shape = RoundedCornerShape(17.dp), border = BorderStroke(1.dp, Color(0x665D8CFF)),
+                    shape = RoundedCornerShape(17.dp), border = BorderStroke(1.dp, Color(0x66B78AFF)),
                     colors = ButtonDefaults.outlinedButtonColors(contentColor = ElectricBlue)
                 ) {
                     Icon(Icons.Rounded.Add, null)
@@ -842,7 +842,7 @@ private fun HomePage(
                 AnimatedVisibility(zipName != null, enter = fadeIn(tween(220)) + scaleIn(tween(220))) {
                     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                         Spacer(Modifier.height(4.dp))
-                        Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(15.dp)).background(Color(0x1D5D8CFF)).padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(15.dp)).background(Color(0x1DB78AFF)).padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
                             Icon(Icons.Rounded.InsertDriveFile, null, tint = ElectricBlue)
                             Spacer(Modifier.width(9.dp))
                             Text(zipName.orEmpty(), Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis, fontSize = 12.sp)
@@ -936,7 +936,7 @@ private fun HomePage(
 @Composable
 private fun MiniInfoChip(icon: androidx.compose.ui.graphics.vector.ImageVector, label: String) {
     Row(Modifier.clip(CircleShape).background(Color(0x1CFFFFFF)).padding(horizontal = 10.dp, vertical = 7.dp), verticalAlignment = Alignment.CenterVertically) {
-        Icon(icon, null, tint = Color(0xFFB7C8FF), modifier = Modifier.size(14.dp))
+        Icon(icon, null, tint = Color(0xFFE0C9FF), modifier = Modifier.size(14.dp))
         Spacer(Modifier.width(5.dp))
         Text(label, fontSize = 10.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
     }
@@ -947,7 +947,7 @@ private fun WorkflowStep(number: String, label: String, icon: androidx.compose.u
     GlassPanel(modifier, radius = 18) {
         Text(number, color = ElectricBlue, fontSize = 10.sp, fontWeight = FontWeight.Bold)
         Spacer(Modifier.height(10.dp))
-        Icon(icon, null, tint = Color(0xFFB7C8FF), modifier = Modifier.size(22.dp))
+        Icon(icon, null, tint = Color(0xFFE0C9FF), modifier = Modifier.size(22.dp))
         Spacer(Modifier.height(7.dp))
         Text(label, fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
     }
@@ -962,8 +962,8 @@ private fun ProjectsPage(english: Boolean, dark: Boolean, zipName: String?, vali
         }
         item {
             GlassPanel(Modifier.fillMaxWidth(), radius = 26) {
-                Box(Modifier.fillMaxWidth().height(142.dp).clip(RoundedCornerShape(19.dp)).background(Brush.linearGradient(listOf(Color(0xFF172C59), Color(0xFF38265E), Color(0xFF111A2C)))), contentAlignment = Alignment.Center) {
-                    Icon(Icons.Rounded.MovieFilter, null, tint = Color(0xFFB8C9FF), modifier = Modifier.size(48.dp))
+                Box(Modifier.fillMaxWidth().height(142.dp).clip(RoundedCornerShape(19.dp)).background(Brush.linearGradient(listOf(Color(0xFF3A2457), Color(0xFF6B4A91), Color(0xFF241832)))), contentAlignment = Alignment.Center) {
+                    Icon(Icons.Rounded.MovieFilter, null, tint = Color(0xFFE0C9FF), modifier = Modifier.size(48.dp))
                 }
                 Spacer(Modifier.height(14.dp))
                 Text(if (english) "Render library" else "রেন্ডার লাইব্রেরি", fontWeight = FontWeight.Bold, fontSize = 17.sp)
@@ -1196,7 +1196,7 @@ private fun SettingsPage(
                     if (githubCode != null) {
                         Spacer(Modifier.height(10.dp))
                         Text(if (english) "Your one-time code" else "তোমার একবার ব্যবহারযোগ্য কোড", fontSize = 10.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                        Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(13.dp)).background(Color(0x182F69E8)).padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(13.dp)).background(Color(0x18A879E8)).padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
                             Text(githubCode, modifier = Modifier.weight(1f), fontSize = 22.sp, fontWeight = FontWeight.ExtraBold, letterSpacing = 3.sp)
                             TextButton(onClick = { onCopyCode(githubCode) }) { Text(if (english) "COPY" else "কপি") }
                         }
