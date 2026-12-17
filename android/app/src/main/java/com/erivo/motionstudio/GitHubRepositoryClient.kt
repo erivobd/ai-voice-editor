@@ -253,13 +253,18 @@ object GitHubRepositoryClient {
                     zipFile.outputStream().use { target ->
                         val buffer = ByteArray(128 * 1024)
                         var downloaded = 0L
+                        var lastReported = 0L
                         while (true) {
                             val count = source.read(buffer)
                             if (count < 0) break
                             target.write(buffer, 0, count)
                             downloaded += count
-                            onProgress(downloaded, total)
+                            if (downloaded - lastReported >= 2L * 1024 * 1024 || (total > 0L && downloaded >= total)) {
+                                onProgress(downloaded, total)
+                                lastReported = downloaded
+                            }
                         }
+                        if (downloaded > lastReported) onProgress(downloaded, total)
                     }
                 }
             }
