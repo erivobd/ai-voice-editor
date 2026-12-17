@@ -639,6 +639,22 @@ private fun HomePage(
         verticalArrangement = Arrangement.spacedBy(20.dp)
     ) {
         item {
+            Row(
+                Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp))
+                    .background(if (dark) Color(0xFF292C34) else Color(0xFFF9FAFC))
+                    .border(1.dp, if (dark) Color(0xFF414650) else Color.White, RoundedCornerShape(16.dp))
+                    .padding(horizontal = 13.dp, vertical = 11.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                MacTrafficLights()
+                Spacer(Modifier.weight(1f))
+                Text("NEXT CUT  /  STUDIO", color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    fontSize = 10.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.3.sp)
+                Spacer(Modifier.weight(1f))
+                Icon(Icons.Rounded.MoreHoriz, null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+        }
+        item {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Box(Modifier.size(48.dp).clip(RoundedCornerShape(16.dp)).background(Brush.linearGradient(listOf(ElectricBlue, Violet))), contentAlignment = Alignment.Center) {
                     Text("N", color = Color.White, fontSize = 29.sp, fontWeight = FontWeight.Black)
