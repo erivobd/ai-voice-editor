@@ -349,15 +349,20 @@ private fun NextCutApp(context: Context, onDownloadUpdate: (AppReleaseUpdate) ->
                         1 -> ProjectsPage(english, dark, zipName, validation)
                         2 -> RenderStatusPage(
                             english, rendering, renderProgress, renderStatus, renderedFile, renderWork?.state?.name ?: "IDLE",
-                            onSaveRenderedFile = { path ->
+                            onSaveRenderedFile = { url ->
                                 scope.launch {
-                                    val downloaded = withContext(Dispatchers.IO) { GitHubRepositoryClient.downloadMp4ForSaving(context, path) }
-                                    val saved = withContext(Dispatchers.IO) { saveRenderedVideoToGallery(context, downloaded.absolutePath) }
-                                    Toast.makeText(context, if (saved) {
-                                        if (english) "MP4 saved to Movies/Next Cut." else "MP4 Movies/Next Cut ফোল্ডারে সেভ হয়েছে।"
-                                    } else {
-                                        if (english) "Could not save MP4. Please try again." else "MP4 সেভ করা যায়নি। আবার চেষ্টা করো।"
-                                    }, Toast.LENGTH_LONG).show()
+                                    try {
+                                        Toast.makeText(context, if (english) "Downloading MP4…" else "MP4 ডাউনলোড হচ্ছে…", Toast.LENGTH_SHORT).show()
+                                        val downloaded = withContext(Dispatchers.IO) { GitHubRepositoryClient.downloadMp4ForSaving(context, url) }
+                                        val saved = withContext(Dispatchers.IO) { saveRenderedVideoToGallery(context, downloaded.absolutePath) }
+                                        Toast.makeText(context, if (saved) {
+                                            if (english) "MP4 saved to Movies/Next Cut." else "MP4 Movies/Next Cut ফোল্ডারে সেভ হয়েছে।"
+                                        } else {
+                                            if (english) "Could not save MP4. Please try again." else "MP4 সেভ করা যায়নি। আবার চেষ্টা করো।"
+                                        }, Toast.LENGTH_LONG).show()
+                                    } catch (error: Exception) {
+                                        Toast.makeText(context, error.message ?: if (english) "MP4 download failed." else "MP4 ডাউনলোড ব্যর্থ হয়েছে।", Toast.LENGTH_LONG).show()
+                                    }
                                 }
                             }
                         )
