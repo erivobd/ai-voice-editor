@@ -24,7 +24,14 @@ object GitHubRepositoryClient {
     private const val REPO = "ai-voice-editor"
     private const val API = "https://api.github.com"
     private const val CHUNK_SIZE = 16 * 1024 * 1024
-    private val http = OkHttpClient.Builder().build()
+    private const val MAX_CHUNKS = 30
+    private val http = OkHttpClient.Builder()
+        .connectTimeout(30, java.util.concurrent.TimeUnit.SECONDS)
+        .readTimeout(240, java.util.concurrent.TimeUnit.SECONDS)
+        .writeTimeout(240, java.util.concurrent.TimeUnit.SECONDS)
+        .callTimeout(300, java.util.concurrent.TimeUnit.SECONDS)
+        .retryOnConnectionFailure(true)
+        .build()
     private val jsonType = "application/json; charset=utf-8".toMediaType()
 
     private fun request(url: String, token: String): Request.Builder =
@@ -34,18 +41,74 @@ object GitHubRepositoryClient {
             .header("X-GitHub-Api-Version", "2022-11-28")
             .header("User-Agent", "NextCut-Android")
 
-    private fun putFile(token: String, path: String, bytes: ByteArray, message: String): JSONObject {
-        val payload = JSONObject()
-            .put("message", message)
-            .put("content", Base64.encodeToString(bytes, Base64.NO_WRAP))
-            .put("branch", "main")
-        val req = request("$API/repos/$OWNER/$REPO/contents/$path", token)
-            .put(payload.toString().toRequestBody(jsonType)).build()
-        http.newCall(req).execute().use { response ->
-            val body = response.body?.string().orEmpty()
-            if (!response.isSuccessful) error("GitHub upload failed (${response.code}): ${errorMessage(body)}")
-            return JSONObject(body)
+    private fun executeJson(token: String, method: String, url: String, payload: JSONObject? = null): JSONObject {
+        var last: Exception? = null
+        for (attempt in 0..4) {
+            try {
+                val builder = request(url, token)
+                val body = payload?.toString()?.toRequestBody(jsonType)
+                val req = when (method) {
+                    "POST" -> builder.post(body ?: "{}".toRequestBody(jsonType)).build()
+                    "PATCH" -> builder.patch(body ?: "{}".toRequestBody(jsonType)).build()
+                    else -> builder.get().build()
+                }
+                http.newCall(req).execute().use { response ->
+                    val text = response.body?.string().orEmpty()
+                    if (response.isSuccessful) return if (text.isBlank()) JSONObject() else JSONObject(text)
+                    val retryable = response.code == 408 || response.code == 429 || response.code in 500..599 ||
+                        (response.code == 403 && (text.contains("timeout", true) || text.contains("secondary rate", true)))
+                    val error = IllegalStateException("GitHub API ${response.code}: ${errorMessage(text)}")
+                    if (!retryable || attempt == 4) throw error
+                    last = error
+                    val retryAfter = response.header("Retry-After")?.toLongOrNull()
+                    Thread.sleep(((retryAfter ?: (2L shl attempt)).coerceAtMost(30L)) * 1000L)
+                }
+            } catch (e: Exception) {
+                if (e is IllegalStateException && e.message?.startsWith("GitHub API") == true) throw e
+                last = e
+                if (attempt == 4) break
+                Thread.sleep((2L shl attempt) * 1000L)
+            }
         }
+        throw IllegalStateException("GitHub request failed after retries: ${last?.message ?: "network timeout"}", last)
+    }
+
+    private fun createBlob(token: String, bytes: ByteArray): String {
+        val payload = JSONObject()
+            .put("content", Base64.encodeToString(bytes, Base64.NO_WRAP))
+            .put("encoding", "base64")
+        return executeJson(token, "POST", "$API/repos/$OWNER/$REPO/git/blobs", payload).getString("sha")
+    }
+
+    private fun commitJob(token: String, jobId: String, entries: org.json.JSONArray): String {
+        var lastError: Exception? = null
+        for (attempt in 0..3) {
+            try {
+                val ref = executeJson(token, "GET", "$API/repos/$OWNER/$REPO/git/ref/heads/main")
+                val parentSha = ref.getJSONObject("object").getString("sha")
+                val parent = executeJson(token, "GET", "$API/repos/$OWNER/$REPO/git/commits/$parentSha")
+                val treePayload = JSONObject()
+                    .put("base_tree", parent.getJSONObject("tree").getString("sha"))
+                    .put("tree", entries)
+                val treeSha = executeJson(token, "POST", "$API/repos/$OWNER/$REPO/git/trees", treePayload).getString("sha")
+                val commitPayload = JSONObject()
+                    .put("message", "Next Cut: submit render job $jobId")
+                    .put("tree", treeSha)
+                    .put("parents", org.json.JSONArray().put(parentSha))
+                val commitSha = executeJson(token, "POST", "$API/repos/$OWNER/$REPO/git/commits", commitPayload).getString("sha")
+                val update = JSONObject().put("sha", commitSha).put("force", false)
+                executeJson(token, "PATCH", "$API/repos/$OWNER/$REPO/git/refs/heads/main", update)
+                return commitSha
+            } catch (e: Exception) {
+                lastError = e
+                if (attempt == 3) break
+                Thread.sleep((2L shl attempt) * 1000L)
+            }
+        }
+        throw IllegalStateException(
+            "GitHub could not finalize the upload after retries. No render was started. ${lastError?.message ?: ""}",
+            lastError
+        )
     }
 
     suspend fun uploadZip(
@@ -56,6 +119,7 @@ object GitHubRepositoryClient {
     ): String = withContext(Dispatchers.IO) {
         val jobId = "job-" + UUID.randomUUID().toString().replace("-", "").take(16)
         val digest = MessageDigest.getInstance("SHA-256")
+        val entries = org.json.JSONArray()
         val input = context.contentResolver.openInputStream(uri) ?: error("Cannot open selected ZIP.")
         var chunkCount = 0
         var totalBytes = 0L
@@ -69,14 +133,19 @@ object GitHubRepositoryClient {
                     used += n
                 }
                 if (used == 0) break
-                if (chunkCount >= 30) error("ZIP exceeds the 500 MB upload limit.")
+                if (chunkCount >= MAX_CHUNKS) error("ZIP exceeds the 500 MB upload limit.")
                 val bytes = if (used == buffer.size) buffer.copyOf() else buffer.copyOf(used)
                 digest.update(bytes)
                 totalBytes += used
                 val filename = "chunk-%03d.part".format(chunkCount)
-                putFile(token, ".nextcut/jobs/$jobId/$filename", bytes, "Next Cut: upload project chunk ${chunkCount + 1}")
+                val blobSha = createBlob(token, bytes)
+                entries.put(JSONObject()
+                    .put("path", ".nextcut/jobs/$jobId/$filename")
+                    .put("mode", "100644")
+                    .put("type", "blob")
+                    .put("sha", blobSha))
                 chunkCount++
-                onProgress(chunkCount, -1)
+                onProgress(chunkCount, MAX_CHUNKS)
                 if (used < buffer.size) break
             }
         }
@@ -88,9 +157,15 @@ object GitHubRepositoryClient {
             .put("sizeBytes", totalBytes)
             .put("sha256", digest.digest().joinToString("") { "%02x".format(it) })
             .put("submittedAt", System.currentTimeMillis())
-        val committed = putFile(token, ".nextcut/jobs/$jobId/job.json", manifest.toString().toByteArray(Charsets.UTF_8), "Next Cut: submit render job $jobId")
+        val manifestSha = createBlob(token, manifest.toString().toByteArray(Charsets.UTF_8))
+        entries.put(JSONObject()
+            .put("path", ".nextcut/jobs/$jobId/job.json")
+            .put("mode", "100644")
+            .put("type", "blob")
+            .put("sha", manifestSha))
+        val commitSha = commitJob(token, jobId, entries)
         onProgress(chunkCount, chunkCount)
-        "$jobId@" + committed.getJSONObject("commit").getString("sha")
+        "$jobId@$commitSha"
     }
 
     suspend fun waitForRender(token: String, submittedJob: String, onStatus: (String) -> Unit): NextCutRenderRun =
@@ -100,15 +175,11 @@ object GitHubRepositoryClient {
             val deadline = System.currentTimeMillis() + 3L * 60 * 60 * 1000
             var run: JSONObject? = null
             while (System.currentTimeMillis() < deadline && run == null) {
-                val req = request("$API/repos/$OWNER/$REPO/actions/runs?event=push&branch=main&per_page=30", token).get().build()
-                http.newCall(req).execute().use { response ->
-                    val body = response.body?.string().orEmpty()
-                    if (!response.isSuccessful) error("Could not check GitHub render status (${response.code}).")
-                    val runs = JSONObject(body).optJSONArray("workflow_runs")
-                    if (runs != null) for (i in 0 until runs.length()) {
-                        val item = runs.getJSONObject(i)
-                        if (item.optString("head_sha") == commitSha) { run = item; break }
-                    }
+                val response = executeJson(token, "GET", "$API/repos/$OWNER/$REPO/actions/runs?event=push&branch=main&per_page=30")
+                val runs = response.optJSONArray("workflow_runs")
+                if (runs != null) for (i in 0 until runs.length()) {
+                    val item = runs.getJSONObject(i)
+                    if (item.optString("head_sha") == commitSha) { run = item; break }
                 }
                 if (run == null) {
                     onStatus("GitHub job queued…")
@@ -119,28 +190,23 @@ object GitHubRepositoryClient {
             val id = found.getLong("id")
             val number = found.getInt("run_number")
             while (System.currentTimeMillis() < deadline) {
-                val req = request("$API/repos/$OWNER/$REPO/actions/runs/$id", token).get().build()
-                http.newCall(req).execute().use { response ->
-                    val body = response.body?.string().orEmpty()
-                    if (!response.isSuccessful) error("Could not read render status (${response.code}).")
-                    val result = JSONObject(body)
-                    val status = result.optString("status")
-                    val conclusion = result.optString("conclusion")
-                    val progress = readRenderProgress(token, jobId)
-                    if (progress != null) {
-                        onStatus("PROGRESS|" + progress.optInt("percent", 0) + "|" + progress.optString("phase") + "|" + progress.optString("message"))
-                    } else {
-                        onStatus(when (status) {
-                            "queued" -> "Render queued…"
-                            "in_progress" -> "GitHub render starting…"
-                            "completed" -> "Render $conclusion"
-                            else -> "Render status: $status"
-                        })
-                    }
-                    if (status == "completed") {
-                        if (conclusion != "success") error("GitHub render failed: $conclusion. Check the Actions log.")
-                        return@withContext NextCutRenderRun(id, number)
-                    }
+                val result = executeJson(token, "GET", "$API/repos/$OWNER/$REPO/actions/runs/$id")
+                val status = result.optString("status")
+                val conclusion = result.optString("conclusion")
+                val progress = readRenderProgress(token, jobId)
+                if (progress != null) {
+                    onStatus("PROGRESS|" + progress.optInt("percent", 0) + "|" + progress.optString("phase") + "|" + progress.optString("message"))
+                } else {
+                    onStatus(when (status) {
+                        "queued" -> "Render queued…"
+                        "in_progress" -> "GitHub render starting…"
+                        "completed" -> "Render $conclusion"
+                        else -> "Render status: $status"
+                    })
+                }
+                if (status == "completed") {
+                    if (conclusion != "success") error("GitHub render failed: $conclusion. Check the Actions log.")
+                    return@withContext NextCutRenderRun(id, number)
                 }
                 delay(15_000)
             }
@@ -149,8 +215,8 @@ object GitHubRepositoryClient {
 
     private fun readRenderProgress(token: String, jobId: String): JSONObject? {
         val url = "$API/repos/$OWNER/$REPO/contents/.nextcut/jobs/$jobId/progress.json?ref=main"
-        val req = request(url, token).get().build()
         return try {
+            val req = request(url, token).get().build()
             http.newCall(req).execute().use { response ->
                 if (!response.isSuccessful) return null
                 val file = JSONObject(response.body?.string().orEmpty())
@@ -202,4 +268,5 @@ object GitHubRepositoryClient {
 
     private fun errorMessage(body: String): String =
         try { JSONObject(body).optString("message", "Unknown GitHub error") } catch (_: Exception) { "Unknown GitHub error" }
+}
 }
