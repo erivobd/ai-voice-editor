@@ -234,19 +234,10 @@ object GitHubRepositoryClient {
         run: NextCutRenderRun,
         onProgress: (Long, Long) -> Unit
     ): File = withContext(Dispatchers.IO) {
-        // Each render publishes its final MP4 directly as a dedicated GitHub Release asset.
-        val releaseUrl = "$API/repos/$OWNER/$REPO/releases/tags/render-${run.number}"
-        val release = executeJson(token, "GET", releaseUrl)
-        val assets = release.optJSONArray("assets") ?: error("Render Release has no assets.")
-        val asset = (0 until assets.length()).map { assets.getJSONObject(it) }
-            .firstOrNull {
-                it.optString("name").endsWith(".mp4", true) &&
-                    it.optLong("size", 0L) > 0L &&
-                    it.optString("state") == "uploaded"
-            } ?: error("The render Release does not contain an uploaded MP4 file.")
-        val downloadUrl = asset.optString("browser_download_url")
-            .takeIf { it.startsWith("https://github.com/") }
-            ?: error("The MP4 Release download URL is missing.")
+        // The workflow always publishes documentary.mp4 under render-{run number}.
+        // Use the predictable public asset URL directly; this avoids an unnecessary
+        // authenticated Releases API lookup after the render has already succeeded.
+        val downloadUrl = "https://github.com/$OWNER/$REPO/releases/download/render-${run.number}/documentary.mp4"
         val outputDir = File(context.filesDir, "nextcut-preview").apply { mkdirs() }
         val output = File(outputDir, "NextCut-${run.number}.mp4")
         val request = Request.Builder()
