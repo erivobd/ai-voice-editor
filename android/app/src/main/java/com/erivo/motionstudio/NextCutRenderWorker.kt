@@ -68,14 +68,24 @@ class NextCutRenderWorker(
                 }
             }
 
-            publishState(99, "Downloading rendered MP4…", "Downloading")
-            setForeground(foregroundInfo("Downloading rendered MP4…", 99, false))
-            val file = GitHubRepositoryClient.downloadRenderedMp4(applicationContext, token, run)
-            publishState(100, "Render complete! MP4 saved on your device.", "Completed")
-            setForeground(foregroundInfo("Render complete! MP4 saved.", 100, true))
+            publishState(96, "Render finished. Preparing your in-app preview…", "Preparing preview")
+            setForeground(foregroundInfo("Preparing in-app video preview…", 96, false))
+            val file = GitHubRepositoryClient.downloadRenderedMp4(applicationContext, token, run) { downloaded, total ->
+                val ratio = if (total > 0L) (downloaded * 100L / total).toInt().coerceIn(0, 100) else 0
+                val displayProgress = 97 + (ratio * 2 / 100)
+                val detail = if (total > 0L) {
+                    "Preparing preview… ${downloaded / (1024 * 1024)} / ${total / (1024 * 1024)} MB"
+                } else {
+                    "Preparing preview… ${downloaded / (1024 * 1024)} MB"
+                }
+                publishState(displayProgress, detail, "Preparing preview")
+                setForeground(foregroundInfo(detail, displayProgress, false))
+            }
+            publishState(100, "Preview ready. Watch it first, then tap Download MP4 to save it.", "Preview ready")
+            setForeground(foregroundInfo("Preview ready in Next Cut. Tap Download when ready.", 100, true))
             Result.success(workDataOf(
                 "progress" to 100,
-                "status" to "Render complete! MP4 saved on your device.",
+                "status" to "Preview ready. Watch it first, then tap Download MP4 to save it.",
                 "file_path" to file.absolutePath
             ))
         } catch (error: Exception) {
