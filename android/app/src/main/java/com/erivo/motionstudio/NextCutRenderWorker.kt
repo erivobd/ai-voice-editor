@@ -43,14 +43,23 @@ class NextCutRenderWorker(
                 return Result.failure(workDataOf("status" to "GitHub authorization expired. Reconnect GitHub in Settings."))
             }
 
+            var uploadedBytes = 0L
+            var totalZipBytes = -1L
             val submittedJob = GitHubRepositoryClient.uploadZip(
                 applicationContext, Uri.parse(uriText), token
-            ) { uploaded, _ ->
+            ) { uploaded, total ->
+                uploadedBytes = uploaded
+                totalZipBytes = total
+                val percent = if (total > 0L) (uploaded * 100L / total).toInt().coerceIn(0, 99) else -1
+                val amount = if (total > 0L) "${formatMb(uploaded)} / ${formatMb(total)} MB" else "${formatMb(uploaded)} MB uploaded"
+                val detail = if (percent >= 0) "ZIP upload · $percent% · $amount" else "ZIP upload · $amount"
                 runBlocking {
-                    publishState(0, "Uploading ZIP chunks… ($uploaded)", "Uploading")
-                    setForeground(foregroundInfo("Uploading ZIP chunks… ($uploaded)", 0, false))
+                    publishState(0, detail, "Uploading", percent, uploaded, total)
+                    setForeground(foregroundInfo(detail, percent.coerceAtLeast(0), false))
                 }
             }
+            publishState(0, "ZIP uploaded successfully. Starting cloud render…", "Preparing project", 100, uploadedBytes, totalZipBytes)
+            setForeground(foregroundInfo("ZIP uploaded. Preparing cloud render…", 100, false))
 
             val run = GitHubRepositoryClient.waitForRender(token, submittedJob) { message ->
                 runBlocking {
@@ -98,13 +107,26 @@ class NextCutRenderWorker(
         }
     }
 
-    private suspend fun publishState(percent: Int, status: String, phase: String) {
+    private suspend fun publishState(
+        percent: Int,
+        status: String,
+        phase: String,
+        uploadPercent: Int = -1,
+        uploadedBytes: Long = 0L,
+        totalBytes: Long = -1L
+    ) {
         setProgress(workDataOf(
             "progress" to percent.coerceIn(0, 100),
             "status" to status.take(500),
-            "phase" to phase.take(80)
+            "phase" to phase.take(80),
+            "upload_percent" to uploadPercent.coerceIn(-1, 100),
+            "uploaded_bytes" to uploadedBytes.coerceAtLeast(0L),
+            "total_bytes" to totalBytes
         ))
     }
+
+    private fun formatMb(bytes: Long): String =
+        String.format(java.util.Locale.US, "%.1f", bytes / (1024.0 * 1024.0))
 
     private fun createNotificationChannel() {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
