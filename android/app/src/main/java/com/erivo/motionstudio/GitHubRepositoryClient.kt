@@ -248,7 +248,8 @@ object GitHubRepositoryClient {
         uri: Uri,
         token: String,
         onJobId: (String) -> Unit,
-        onProgress: (Long, Long) -> Unit
+        onProgress: (Long, Long) -> Unit,
+        maxParallel: Int = 5
     ): String = withContext(Dispatchers.IO) {
         val jobId = "job-" + UUID.randomUUID().toString().replace("-", "").take(16)
         onJobId(jobId)
@@ -305,6 +306,7 @@ object GitHubRepositoryClient {
                 .put("sizeBytes", directFile.length())
                 .put("sha256", sha256)
                 .put("chunkCount", 0)
+                .put("maxParallel", maxParallel.coerceIn(1, 5))
                 .put("submittedAt", System.currentTimeMillis())
             val manifestSha = createBlob(token, manifest.toString().toByteArray(Charsets.UTF_8))
             val jobEntries = org.json.JSONArray().put(JSONObject()
@@ -380,6 +382,7 @@ object GitHubRepositoryClient {
             .put("schemaVersion", 1)
             .put("jobId", jobId)
             .put("chunkCount", chunkCount)
+            .put("maxParallel", maxParallel.coerceIn(1, 5))
             .put("sizeBytes", totalBytes)
             .put("sha256", digest.digest().joinToString("") { "%02x".format(it) })
             .put("submittedAt", System.currentTimeMillis())
