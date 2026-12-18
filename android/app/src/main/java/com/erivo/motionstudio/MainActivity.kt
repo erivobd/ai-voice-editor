@@ -1443,7 +1443,7 @@ private fun SettingsPage(
                     Spacer(Modifier.width(12.dp))
                     Column(Modifier.weight(1f)) {
                         Text(if (english) "Parallel render jobs" else "একসঙ্গে Render Job", fontWeight = FontWeight.SemiBold, fontSize = 14.sp)
-                        Text(if (english) "$parallelJobs of 5 runners at once" else "একসঙ্গে $parallelJobsটি Runner চলবে", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 10.sp)
+                        Text(if (english) "$parallelJobs of 5 runners at once" else "একসঙ্গে ${parallelJobs}টি Runner চলবে", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 10.sp)
                     }
                     Text("$parallelJobs/5", color = NextCutPalette.Lime, fontWeight = FontWeight.Bold, fontSize = 14.sp)
                 }
