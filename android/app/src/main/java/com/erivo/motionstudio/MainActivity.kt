@@ -724,10 +724,6 @@ private fun RenderProgressOverlay(progress: Int, status: String, english: Boolea
         else -> 0
     }
     Box(Modifier.fillMaxSize().background(NextCutPalette.Background).padding(WindowInsets.safeDrawing.asPaddingValues())) {
-        Canvas(Modifier.fillMaxSize()) {
-            drawCircle(Brush.radialGradient(listOf(NextCutPalette.Lime.copy(alpha = 0.16f), Color.Transparent), Offset(size.width * .85f, size.height * .12f), size.width * .78f), size.width * .78f, Offset(size.width * .85f, size.height * .12f))
-            drawCircle(Brush.radialGradient(listOf(NextCutPalette.Lime.copy(alpha = 0.12f), Color.Transparent), Offset(size.width * .08f, size.height * .72f), size.width * .62f), size.width * .62f, Offset(size.width * .08f, size.height * .72f))
-        }
         LazyColumn(Modifier.fillMaxSize().padding(horizontal = 22.dp), contentPadding = PaddingValues(top = 22.dp, bottom = 28.dp), verticalArrangement = Arrangement.spacedBy(18.dp)) {
             item {
                 Row(verticalAlignment = Alignment.CenterVertically) {
@@ -1048,7 +1044,7 @@ private fun ProjectsPage(english: Boolean, dark: Boolean, zipName: String?, vali
                             modifier = Modifier.fillMaxSize()
                         )
                     } else {
-                        Box(Modifier.fillMaxSize().background(Brush.linearGradient(listOf(Color(0xFF263238), Color(0xFF101820)))),
+                        Box(Modifier.fillMaxSize().background(NextCutPalette.SurfaceElevated),
                             contentAlignment = Alignment.Center) {
                             Icon(Icons.Rounded.Movie, null, tint = NextCutPalette.Lime, modifier = Modifier.size(58.dp))
                         }
