@@ -189,9 +189,11 @@ object GitHubRepositoryClient {
         context: Context,
         uri: Uri,
         token: String,
+        onJobId: (String) -> Unit,
         onProgress: (Long, Long) -> Unit
     ): String = withContext(Dispatchers.IO) {
         val jobId = "job-" + UUID.randomUUID().toString().replace("-", "").take(16)
+        onJobId(jobId)
         val digest = MessageDigest.getInstance("SHA-256")
         val entries = org.json.JSONArray()
         // Publish dependency metadata first so GitHub Actions can install dependencies
@@ -280,6 +282,30 @@ object GitHubRepositoryClient {
         commitJob(token, jobId, entries)
         onProgress(totalBytes, totalSize)
         "$jobId@$prepareCommitSha"
+    }
+
+
+    suspend fun cancelRenderForJob(token: String, jobId: String): Boolean = withContext(Dispatchers.IO) {
+        // The prepare commit starts the workflow before the phone finishes uploading.
+        // Retry briefly so cancellation during the first upload seconds can still find it.
+        repeat(8) { attempt ->
+            val response = executeJson(token, "GET", "$API/repos/$OWNER/$REPO/actions/runs?event=push&branch=main&per_page=100")
+            val runs = response.optJSONArray("workflow_runs")
+            if (runs != null) {
+                for (i in 0 until runs.length()) {
+                    val item = runs.getJSONObject(i)
+                    val title = item.optString("display_title")
+                    val commitMessage = item.optJSONObject("head_commit")?.optString("message").orEmpty()
+                    if (title.contains(jobId) || commitMessage.contains(jobId)) {
+                        if (item.optString("status") == "completed") return@withContext true
+                        executeJson(token, "POST", "$API/repos/$OWNER/$REPO/actions/runs/${item.getLong("id")}/cancel")
+                        return@withContext true
+                    }
+                }
+            }
+            if (attempt < 7) delay(2_000)
+        }
+        false
     }
 
     suspend fun fetchRenderReleases(token: String): List<NextCutProjectRelease> = withContext(Dispatchers.IO) {
