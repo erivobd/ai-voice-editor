@@ -281,11 +281,17 @@ object GitHubRepositoryClient {
             val deadline = System.currentTimeMillis() + 3L * 60 * 60 * 1000
             var run: JSONObject? = null
             while (System.currentTimeMillis() < deadline && run == null) {
-                val response = executeJson(token, "GET", "$API/repos/$OWNER/$REPO/actions/runs?event=push&branch=main&per_page=30")
+                // GitHub may attach the path-filtered workflow run to the ZIP-finalization
+                // commit rather than the early prepare commit. Correlate by our unique job ID
+                // first, and retain SHA matching as a fallback for older runs.
+                val response = executeJson(token, "GET", "$API/repos/$OWNER/$REPO/actions/runs?event=push&branch=main&per_page=100")
                 val runs = response.optJSONArray("workflow_runs")
                 if (runs != null) for (i in 0 until runs.length()) {
                     val item = runs.getJSONObject(i)
-                    if (item.optString("head_sha") == commitSha) { run = item; break }
+                    val title = item.optString("display_title")
+                    val commitMessage = item.optJSONObject("head_commit")?.optString("message").orEmpty()
+                    val matchesJob = title.contains(jobId) || commitMessage.contains(jobId)
+                    if (matchesJob || item.optString("head_sha") == commitSha) { run = item; break }
                 }
                 if (run == null) {
                     onStatus("GitHub job queued…")
