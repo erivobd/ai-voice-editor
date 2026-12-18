@@ -165,6 +165,26 @@ private fun NextCutApp(context: Context, onDownloadUpdate: (AppReleaseUpdate) ->
     var githubExpiredDialog by remember { mutableStateOf(false) }
     val renderPrefs = remember { context.getSharedPreferences("nextcut_render_state", Context.MODE_PRIVATE) }
     var renderWorkId by remember { mutableStateOf(renderPrefs.getString("last_work_id", null)) }
+
+    // Recover the actual active unique-work ID after app restarts or KEEP deduplication.
+    // Otherwise the UI can observe a newly-created request ID that WorkManager never enqueued.
+    LaunchedEffect(Unit) {
+        val activeWorkId = withContext(Dispatchers.IO) {
+            runCatching {
+                WorkManager.getInstance(context)
+                    .getWorkInfosForUniqueWork(NextCutRenderWorker.UNIQUE_WORK_NAME)
+                    .get()
+                    .firstOrNull { !it.state.isFinished }
+                    ?.id
+                    ?.toString()
+            }.getOrNull()
+        }
+        if (!activeWorkId.isNullOrBlank() && activeWorkId != renderWorkId) {
+            renderPrefs.edit().putString("last_work_id", activeWorkId).apply()
+            renderWorkId = activeWorkId
+        }
+    }
+
     val renderWorkLiveData = remember(renderWorkId) {
         renderWorkId?.let { runCatching { java.util.UUID.fromString(it) }.getOrNull() }
             ?.let { WorkManager.getInstance(context).getWorkInfoByIdLiveData(it) }
@@ -325,10 +345,24 @@ private fun NextCutApp(context: Context, onDownloadUpdate: (AppReleaseUpdate) ->
                                         .setInputData(workDataOf(NextCutRenderWorker.KEY_ZIP_URI to uri.toString()))
                                         .addTag(NextCutRenderWorker.TAG)
                                         .build()
-                                    WorkManager.getInstance(context).enqueueUniqueWork(NextCutRenderWorker.UNIQUE_WORK_NAME, ExistingWorkPolicy.KEEP, request)
-                                    renderPrefs.edit().putString("last_work_id", request.id.toString()).apply()
-                                    renderWorkId = request.id.toString()
-                                    page = 2
+                                    scope.launch {
+                                        val manager = WorkManager.getInstance(context)
+                                        val activeId = withContext(Dispatchers.IO) {
+                                            manager.enqueueUniqueWork(
+                                                NextCutRenderWorker.UNIQUE_WORK_NAME,
+                                                ExistingWorkPolicy.KEEP,
+                                                request
+                                            ).result.get()
+                                            manager.getWorkInfosForUniqueWork(NextCutRenderWorker.UNIQUE_WORK_NAME)
+                                                .get()
+                                                .firstOrNull { !it.state.isFinished }
+                                                ?.id ?: request.id
+                                        }
+                                        val actualId = activeId.toString()
+                                        renderPrefs.edit().putString("last_work_id", actualId).apply()
+                                        renderWorkId = actualId
+                                        page = 2
+                                    }
                                 }
                             },
                             onPick = { picker.launch(arrayOf("application/zip", "application/x-zip-compressed", "application/octet-stream")) },
