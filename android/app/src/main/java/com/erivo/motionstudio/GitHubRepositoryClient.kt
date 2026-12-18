@@ -13,6 +13,7 @@ import okhttp3.Request
 import okhttp3.RequestBody.Companion.toRequestBody
 import org.json.JSONObject
 import java.io.BufferedInputStream
+import java.io.BufferedOutputStream
 import java.io.File
 import java.security.MessageDigest
 import java.util.UUID
@@ -258,8 +259,9 @@ object GitHubRepositoryClient {
             val body = response.body ?: error("Empty MP4 Release download.")
             val total = body.contentLength()
             body.byteStream().use { source ->
-                output.outputStream().use { target ->
-                    val buffer = ByteArray(128 * 1024)
+                BufferedOutputStream(output.outputStream(), 1024 * 1024).use { target ->
+                    // A larger buffer reduces write overhead on fast mobile connections.
+                    val buffer = ByteArray(1024 * 1024)
                     var downloaded = 0L
                     var lastReported = 0L
                     while (true) {
@@ -267,7 +269,7 @@ object GitHubRepositoryClient {
                         if (count < 0) break
                         target.write(buffer, 0, count)
                         downloaded += count
-                        if (downloaded - lastReported >= 2L * 1024 * 1024 ||
+                        if (downloaded - lastReported >= 4L * 1024 * 1024 ||
                             (total > 0L && downloaded >= total)) {
                             onProgress(downloaded, total)
                             lastReported = downloaded
