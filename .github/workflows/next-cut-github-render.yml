@@ -27,8 +27,234 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          FILE="$(git diff --name-only --diff-filter=AM HEAD^ HEAD | grep -E '^\.nextcut/jobs/[^/]+/job\.json$' | head -n 1)"
-          test -n "$FILE" || { echo "::error::No job.json found"; exit 1; }
+          FILES="$(git diff --name-only --diff-filter=AM HEAD^ HEAD | grep -E '^\.nextcut/jobs/[^/]+/job\.json
+          DIR="$(dirname "$FILE")"
+          echo "dir=$DIR" >> "$GITHUB_OUTPUT"
+          echo "manifest=$FILE" >> "$GITHUB_OUTPUT"
+      - name: Reassemble and verify ZIP
+        env:
+          JOB_DIR: ${{ steps.job.outputs.dir }}
+          MANIFEST: ${{ steps.job.outputs.manifest }}
+        run: |
+          python3 - <<'PY'
+          import hashlib,json,os,pathlib
+          d=pathlib.Path(os.environ["JOB_DIR"])
+          m=json.loads(pathlib.Path(os.environ["MANIFEST"]).read_text())
+          n=int(m["chunkCount"])
+          if n<1 or n>30: raise SystemExit("Invalid ZIP chunk count")
+          out=pathlib.Path("/tmp/next-cut-project.zip")
+          h=hashlib.sha256()
+          with out.open("wb") as w:
+            for i in range(n):
+              p=d/f"chunk-{i:03d}.part"
+              if not p.is_file(): raise SystemExit(f"Missing ZIP chunk {i}")
+              b=p.read_bytes()
+              if w.tell()+len(b)>500*1024*1024: raise SystemExit("ZIP exceeds 500 MB")
+              h.update(b); w.write(b)
+          if h.hexdigest()!=m["sha256"]: raise SystemExit("ZIP SHA-256 mismatch")
+          print("Source ZIP verified")
+          PY
+      - name: Validate project
+        run: python3 scripts/validate_remotion_zip.py /tmp/next-cut-project.zip /tmp/next-cut-project
+      - uses: actions/upload-artifact@v4
+        with:
+          name: nextcut-source-${{ github.run_id }}
+          path: /tmp/next-cut-project.zip
+          retention-days: 1
+
+  render-chunk:
+    name: Frame runner ${{ matrix.chunk }}
+    needs: prepare
+    runs-on: ubuntu-latest
+    timeout-minutes: 180
+    strategy:
+      fail-fast: false
+      max-parallel: 5
+      matrix:
+        chunk: [0, 1, 2, 3, 4]
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - uses: actions/download-artifact@v4
+        with:
+          name: nextcut-source-${{ github.run_id }}
+          path: /tmp/nextcut-input
+      - name: Extract source project
+        run: python3 scripts/validate_remotion_zip.py /tmp/nextcut-input/next-cut-project.zip /tmp/next-cut-project
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: Install project dependencies
+        run: |
+          set -euo pipefail
+          PROJECT_ROOT="$(python3 -c 'import json;print(json.load(open("/tmp/nextcut-project-info"))["projectRoot"])')"
+          cd "$PROJECT_ROOT"
+          if [ -f package-lock.json ]; then npm ci --no-audit --no-fund; else npm install --no-audit --no-fund; fi
+      - name: Render this runner's frame range
+        env:
+          GH_TOKEN: ${{ github.token }}
+          JOB_ID: ${{ github.run_id }}
+          JOB_DIR: ${{ needs.prepare.outputs.job_dir }}
+          CHUNK_INDEX: ${{ matrix.chunk }}
+          CHUNK_DIR: /tmp/nextcut-chunks
+          GITHUB_REPOSITORY: ${{ github.repository }}
+        run: |
+          set -euo pipefail
+          PROJECT_ROOT="$(python3 -c 'import json;print(json.load(open("/tmp/nextcut-project-info"))["projectRoot"])')"
+          ENTRY="$(python3 -c 'import json;print(json.load(open("/tmp/nextcut-project-info"))["entryPoint"])')"
+          COMP="$(python3 -c 'import json;print(json.load(open("/tmp/nextcut-project-info"))["compositionId"])')"
+          OUT="$(python3 -c 'import json;print(json.load(open("/tmp/nextcut-project-info"))["output"])')"
+          export PROJECT_ROOT ENTRY COMP OUT
+          node scripts/nextcut-distributed-render.mjs worker
+      - name: Upload rendered video and audio chunk
+        if: success()
+        uses: actions/upload-artifact@v4
+        with:
+          name: nextcut-chunk-${{ matrix.chunk }}
+          path: /tmp/nextcut-chunks/*
+          if-no-files-found: ignore
+          retention-days: 1
+
+  finalize:
+    name: Combine chunks and publish MP4
+    needs: [prepare, render-chunk]
+    if: always()
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - name: Download source ZIP
+        if: needs.prepare.result == 'success'
+        uses: actions/download-artifact@v4
+        with:
+          name: nextcut-source-${{ github.run_id }}
+          path: /tmp/nextcut-input
+      - name: Download all five chunk artifacts
+        if: needs.prepare.result == 'success' && needs.render-chunk.result == 'success'
+        uses: actions/download-artifact@v4
+        with:
+          pattern: nextcut-chunk-*
+          path: /tmp/nextcut-chunks
+          merge-multiple: true
+      - name: Validate project for mux
+        if: needs.prepare.result == 'success' && needs.render-chunk.result == 'success'
+        run: python3 scripts/validate_remotion_zip.py /tmp/nextcut-input/next-cut-project.zip /tmp/next-cut-project
+      - uses: actions/setup-node@v4
+        if: needs.prepare.result == 'success' && needs.render-chunk.result == 'success'
+        with:
+          node-version: "22"
+      - name: Install dependencies for final mux
+        if: needs.prepare.result == 'success' && needs.render-chunk.result == 'success'
+        run: |
+          set -euo pipefail
+          PROJECT_ROOT="$(python3 -c 'import json;print(json.load(open("/tmp/nextcut-project-info"))["projectRoot"])')"
+          cd "$PROJECT_ROOT"
+          if [ -f package-lock.json ]; then npm ci --no-audit --no-fund; else npm install --no-audit --no-fund; fi
+      - name: Combine rendered chunks into MP4
+        id: combine
+        if: needs.prepare.result == 'success' && needs.render-chunk.result == 'success'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          JOB_ID: ${{ github.run_id }}
+          JOB_DIR: ${{ needs.prepare.outputs.job_dir }}
+          CHUNK_DIR: /tmp/nextcut-chunks
+          GITHUB_REPOSITORY: ${{ github.repository }}
+        run: |
+          set -euo pipefail
+          PROJECT_ROOT="$(python3 -c 'import json;print(json.load(open("/tmp/nextcut-project-info"))["projectRoot"])')"
+          ENTRY="$(python3 -c 'import json;print(json.load(open("/tmp/nextcut-project-info"))["entryPoint"])')"
+          COMP="$(python3 -c 'import json;print(json.load(open("/tmp/nextcut-project-info"))["compositionId"])')"
+          OUT="$(python3 -c 'import json;print(json.load(open("/tmp/nextcut-project-info"))["output"])')"
+          export PROJECT_ROOT ENTRY COMP OUT
+          node scripts/nextcut-distributed-render.mjs combine
+          test -s "$GITHUB_WORKSPACE/$OUT"
+      - name: Publish final MP4 as Release asset
+        id: release
+        if: steps.combine.outcome == 'success'
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: render-${{ github.run_number }}
+          name: Next Cut Render #${{ github.run_number }}
+          body: "Rendered with five parallel frame runners."
+          files: ${{ github.workspace }}/*.mp4
+          prerelease: true
+          draft: false
+          fail_on_unmatched_files: true
+          generate_release_notes: false
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      - name: Mark preview ready
+        if: steps.release.outcome == 'success'
+        continue-on-error: true
+        env:
+          GH_TOKEN: ${{ github.token }}
+          JOB_DIR: ${{ needs.prepare.outputs.job_dir }}
+        run: |
+          node <<'JS'
+          (async()=>{const api="https://api.github.com/repos/erivobd/ai-voice-editor/contents";const file=process.env.JOB_DIR+"/progress.json";const headers={Authorization:"Bearer "+process.env.GH_TOKEN,Accept:"application/vnd.github+json","X-GitHub-Api-Version":"2022-11-28"};const get=await fetch(api+"/"+file+"?ref=main",{headers});if(!get.ok)throw new Error("Progress read failed "+get.status);const current=await get.json();const payload={percent:97,phase:"Preview ready",message:"MP4 package is ready. Preparing in-app preview.",updatedAt:new Date().toISOString()};const put=await fetch(api+"/"+file,{method:"PUT",headers:{...headers,"Content-Type":"application/json"},body:JSON.stringify({message:"[skip ci] Next Cut preview ready",content:Buffer.from(JSON.stringify(payload)).toString("base64"),branch:"main",sha:current.sha})});if(!put.ok)throw new Error("Progress write failed "+put.status);})().catch(e=>{console.error(e);process.exit(1)});
+          JS
+      - name: Mark render failed
+        if: always() && (failure() || needs.prepare.result != 'success' || needs.render-chunk.result != 'success')
+        continue-on-error: true
+        env:
+          GH_TOKEN: ${{ github.token }}
+          JOB_DIR: ${{ needs.prepare.outputs.job_dir }}
+        run: |
+          if [ -z "$JOB_DIR" ]; then exit 0; fi
+          node <<'JS'
+          (async()=>{const api="https://api.github.com/repos/erivobd/ai-voice-editor/contents";const file=process.env.JOB_DIR+"/progress.json";const headers={Authorization:"Bearer "+process.env.GH_TOKEN,Accept:"application/vnd.github+json","X-GitHub-Api-Version":"2022-11-28"};const get=await fetch(api+"/"+file+"?ref=main",{headers});let sha;if(get.ok)sha=(await get.json()).sha;const payload={percent:0,phase:"Failed",message:"Parallel render failed. Check GitHub Actions logs.",updatedAt:new Date().toISOString()};const put=await fetch(api+"/"+file,{method:"PUT",headers:{...headers,"Content-Type":"application/json"},body:JSON.stringify({message:"[skip ci] Next Cut render failed",content:Buffer.from(JSON.stringify(payload)).toString("base64"),branch:"main",...(sha?{sha}:{})})});if(!put.ok)throw new Error("Failed-state write failed "+put.status);})().catch(console.error);
+          JS
+      - name: Send completion email
+        if: steps.release.outcome == 'success'
+        continue-on-error: true
+        env:
+          SMTP_EMAIL: ${{ secrets.SMTP_EMAIL }}
+          SMTP_APP_PASSWORD: ${{ secrets.SMTP_APP_PASSWORD }}
+          JOB_DIR: ${{ needs.prepare.outputs.job_dir }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+          RUN_NUMBER: ${{ github.run_number }}
+        run: |
+          python3 - <<'PY'
+          import os,smtplib
+          from email.message import EmailMessage
+          address=(os.environ.get("SMTP_EMAIL") or "").strip()
+          password=(os.environ.get("SMTP_APP_PASSWORD") or "").replace(" ","").strip()
+          if not address or not password:
+            print("SMTP secrets not configured; skipping email."); raise SystemExit(0)
+          msg=EmailMessage()
+          msg["Subject"]="Next Cut render completed - Run #"+os.environ["RUN_NUMBER"]
+          msg["From"]=address; msg["To"]=address
+          msg.set_content("Your Next Cut five-runner render completed.\n\nJob: "+os.environ["JOB_DIR"]+"\nActions: "+os.environ["RUN_URL"])
+          with smtplib.SMTP("smtp.gmail.com",587,timeout=30) as server:
+            server.starttls(); server.login(address,password); server.send_message(msg)
+          PY
+      - name: Clean uploaded source and progress files
+        if: always() && needs.prepare.result == 'success'
+        env:
+          JOB_DIR: ${{ needs.prepare.outputs.job_dir }}
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if [ -n "$JOB_DIR" ]; then
+            git config user.name "github-actions[bot]"
+            git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+            git remote set-url origin "https://x-access-token:$GH_TOKEN@github.com/$GITHUB_REPOSITORY.git"
+            git fetch origin main
+            git reset --hard origin/main
+            git rm -r --ignore-unmatch "$JOB_DIR"
+            if ! git diff --cached --quiet; then
+              git commit -m "chore(next-cut): clean submitted source job"
+              git push origin HEAD:main
+            fi
+          fi
+ || true)"
+          COUNT="$(printf '%s\n' "$FILES" | grep -c . || true)"
+          if [ "$COUNT" -ne 1 ]; then echo "::error::Expected exactly one job.json, found $COUNT"; exit 1; fi
+          FILE="$FILES"
           DIR="$(dirname "$FILE")"
           echo "dir=$DIR" >> "$GITHUB_OUTPUT"
           echo "manifest=$FILE" >> "$GITHUB_OUTPUT"
