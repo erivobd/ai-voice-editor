@@ -2,6 +2,7 @@ package com.erivo.motionstudio
 
 import android.content.Context
 import android.net.Uri
+import android.provider.OpenableColumns
 import android.util.Base64
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
@@ -116,14 +117,20 @@ object GitHubRepositoryClient {
         context: Context,
         uri: Uri,
         token: String,
-        onProgress: (Int, Int) -> Unit
+        onProgress: (Long, Long) -> Unit
     ): String = withContext(Dispatchers.IO) {
         val jobId = "job-" + UUID.randomUUID().toString().replace("-", "").take(16)
         val digest = MessageDigest.getInstance("SHA-256")
         val entries = org.json.JSONArray()
+        val totalSize = try {
+            context.contentResolver.query(uri, arrayOf(OpenableColumns.SIZE), null, null, null)?.use { cursor ->
+                if (cursor.moveToFirst() && !cursor.isNull(0)) cursor.getLong(0).takeIf { it > 0L } ?: -1L else -1L
+            } ?: -1L
+        } catch (_: Exception) { -1L }
         val input = context.contentResolver.openInputStream(uri) ?: error("Cannot open selected ZIP.")
         var chunkCount = 0
         var totalBytes = 0L
+        onProgress(0L, totalSize)
         input.use { source ->
             val buffer = ByteArray(CHUNK_SIZE)
             while (true) {
@@ -137,16 +144,16 @@ object GitHubRepositoryClient {
                 if (chunkCount >= MAX_CHUNKS) error("ZIP exceeds the 500 MB upload limit.")
                 val bytes = if (used == buffer.size) buffer.copyOf() else buffer.copyOf(used)
                 digest.update(bytes)
-                totalBytes += used
                 val filename = "chunk-%03d.part".format(chunkCount)
                 val blobSha = createBlob(token, bytes)
+                totalBytes += used
                 entries.put(JSONObject()
                     .put("path", ".nextcut/jobs/$jobId/$filename")
                     .put("mode", "100644")
                     .put("type", "blob")
                     .put("sha", blobSha))
                 chunkCount++
-                onProgress(chunkCount, MAX_CHUNKS)
+                onProgress(totalBytes, totalSize)
                 if (used < buffer.size) break
             }
         }
@@ -165,7 +172,7 @@ object GitHubRepositoryClient {
             .put("type", "blob")
             .put("sha", manifestSha))
         val commitSha = commitJob(token, jobId, entries)
-        onProgress(chunkCount, chunkCount)
+        onProgress(totalBytes, totalSize)
         "$jobId@$commitSha"
     }
 
