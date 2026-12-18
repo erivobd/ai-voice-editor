@@ -205,6 +205,7 @@ private fun NextCutApp(context: Context, onDownloadUpdate: (AppReleaseUpdate) ->
         else -> null
     }
     val renderPhase = renderWork?.progress?.getString("phase").orEmpty()
+    val runnerProgress = renderWork?.progress?.getString("runner_progress").orEmpty()
     val uploadProgress = renderWork?.progress?.getInt("upload_percent", -1) ?: -1
     val uploadedBytes = renderWork?.progress?.getLong("uploaded_bytes", 0L) ?: 0L
     val uploadTotalBytes = renderWork?.progress?.getLong("total_bytes", -1L) ?: -1L
@@ -382,7 +383,7 @@ private fun NextCutApp(context: Context, onDownloadUpdate: (AppReleaseUpdate) ->
                         1 -> ProjectsPage(english, dark, zipName, validation, GitHubDeviceAuth.getToken(context))
                         2 -> RenderStatusPage(
                             english, rendering, renderProgress, renderStatus, previewUrl, renderWork?.state?.name ?: "IDLE",
-                            renderPhase, uploadProgress, uploadedBytes, uploadTotalBytes,
+                            renderPhase, uploadProgress, uploadedBytes, uploadTotalBytes, runnerProgress,
                             onSaveRenderedFile = { path ->
                                 val request = OneTimeWorkRequestBuilder<SaveRenderedVideoWorker>()
                                     .setInputData(workDataOf(SaveRenderedVideoWorker.KEY_DOWNLOAD_URL to path))
@@ -1126,7 +1127,7 @@ private fun ProjectsPage(english: Boolean, dark: Boolean, zipName: String?, vali
 private fun RenderStatusPage(
     english: Boolean, rendering: Boolean, progress: Int, status: String?,
     previewUrl: String?, workState: String, renderPhase: String,
-    uploadProgress: Int, uploadedBytes: Long, uploadTotalBytes: Long,
+    uploadProgress: Int, uploadedBytes: Long, uploadTotalBytes: Long, runnerProgress: String,
     onSaveRenderedFile: (String) -> Unit,
     onCancelRender: () -> Unit
 ) {
@@ -1143,6 +1144,16 @@ private fun RenderStatusPage(
     }
     DisposableEffect(player) { onDispose { player?.release() } }
     val safeProgress = progress.coerceIn(0, 100)
+    val runnerItems = remember(runnerProgress) {
+        runCatching {
+            val array = org.json.JSONArray(runnerProgress)
+            (0 until array.length()).mapNotNull { index ->
+                array.optJSONObject(index)?.let { item ->
+                    Triple(item.optInt("runner", index + 1), item.optInt("progress", 0).coerceIn(0, 100), item.optString("status", "queued"))
+                }
+            }
+        }.getOrDefault(emptyList())
+    }
     LazyColumn(Modifier.fillMaxSize().padding(horizontal = 20.dp), contentPadding = PaddingValues(top = 28.dp, bottom = 30.dp), verticalArrangement = Arrangement.spacedBy(18.dp)) {
         item {
             Text(if (english) "Render status" else "রেন্ডার স্ট্যাটাস", fontSize = 29.sp, fontWeight = FontWeight.Bold)
@@ -1200,6 +1211,41 @@ private fun RenderStatusPage(
                         Text(if (english) "Cancel upload / render" else "আপলোড / রেন্ডার বাতিল করো", fontWeight = FontWeight.Bold)
                     }
                 }
+            }
+        }
+        if (runnerItems.isNotEmpty()) item {
+            GlassPanel(Modifier.fillMaxWidth(), radius = 24) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Column(Modifier.weight(1f)) {
+                        Text(if (english) "PARALLEL RENDER RUNNERS" else "সমান্তরাল রেন্ডার রানার", color = NextCutPalette.Lime, fontSize = 10.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.2.sp)
+                        Text(if (english) "Live progress from all five workers" else "পাঁচটি Runner-এর বাস্তব অগ্রগতি", fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+                    }
+                    Text("${runnerItems.count { it.third == "completed" }}/5", color = NextCutPalette.Lime, fontSize = 18.sp, fontWeight = FontWeight.ExtraBold)
+                }
+                Spacer(Modifier.height(12.dp))
+                runnerItems.forEach { (number, percent, state) ->
+                    val completed = state == "completed"
+                    val active = state == "running"
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Box(Modifier.size(32.dp).clip(RoundedCornerShape(10.dp)).background(if (completed) NextCutPalette.Lime.copy(alpha = 0.16f) else NextCutPalette.SurfaceElevated), contentAlignment = Alignment.Center) {
+                            if (completed) Icon(Icons.Rounded.Check, null, tint = NextCutPalette.Lime, modifier = Modifier.size(17.dp))
+                            else Text(number.toString().padStart(2, '0'), color = if (active) NextCutPalette.Lime else NextCutPalette.TextSecondary, fontSize = 10.sp, fontWeight = FontWeight.Bold)
+                        }
+                        Spacer(Modifier.width(10.dp))
+                        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(5.dp)) {
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Text(if (english) "Runner $number" else "রানার $number", fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
+                                Spacer(Modifier.weight(1f))
+                                Text(if (completed) (if (english) "Done" else "সম্পন্ন") else if (active) (if (english) "Rendering" else "রেন্ডার হচ্ছে") else (if (english) "Waiting" else "অপেক্ষায়"), color = if (completed || active) NextCutPalette.Lime else NextCutPalette.TextMuted, fontSize = 9.sp)
+                                Spacer(Modifier.width(8.dp))
+                                Text("$percent%", color = NextCutPalette.TextPrimary, fontSize = 10.sp, fontWeight = FontWeight.Bold)
+                            }
+                            LinearProgressIndicator(progress = { percent / 100f }, modifier = Modifier.fillMaxWidth().height(5.dp).clip(CircleShape), color = NextCutPalette.Lime, trackColor = NextCutPalette.Border)
+                        }
+                    }
+                    if (number != runnerItems.last().first) Spacer(Modifier.height(12.dp))
+                }
+                Text(if (english) "Each runner renders a separate frame range. Percentages are reported by the cloud workers." else "প্রতিটি Runner আলাদা Frame Range রেন্ডার করে। শতাংশ সরাসরি Cloud Worker থেকে পাওয়া যায়।", color = NextCutPalette.TextMuted, fontSize = 9.sp, lineHeight = 14.sp)
             }
         }
         item {
