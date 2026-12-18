@@ -114,6 +114,50 @@ object GitHubRepositoryClient {
         )
     }
 
+    private fun readPrepareMetadata(context: Context, uri: Uri): JSONObject {
+        val found = mutableMapOf<String, ByteArray>()
+        val stream = context.contentResolver.openInputStream(uri) ?: error("Cannot open selected ZIP.")
+        ZipInputStream(BufferedInputStream(stream)).use { zip ->
+            while (true) {
+                val entry = zip.nextEntry ?: break
+                if (!entry.isDirectory) {
+                    val name = entry.name.replace('\\\\', '/')
+                    val base = name.substringAfterLast('/')
+                    if (base in setOf("package.json", "package-lock.json")) {
+                        if (base in found) error("ZIP contains more than one $base; keep one project root.")
+                        val out = java.io.ByteArrayOutputStream()
+                        val buffer = ByteArray(64 * 1024)
+                        while (true) {
+                            val n = zip.read(buffer)
+                            if (n < 0) break
+                            if (out.size() + n > 8 * 1024 * 1024) error("$base is unexpectedly large.")
+                            out.write(buffer, 0, n)
+                        }
+                        found[base] = out.toByteArray()
+                    }
+                }
+                zip.closeEntry()
+            }
+        }
+        val packageBytes = found["package.json"] ?: error("ZIP must contain package.json.")
+        val packageJson = JSONObject(String(packageBytes, Charsets.UTF_8))
+        val deps = JSONObject().apply {
+            val d = packageJson.optJSONObject("dependencies")
+            val dev = packageJson.optJSONObject("devDependencies")
+            if (d != null) for (key in d.keys()) put(key, d.get(key))
+            if (dev != null) for (key in dev.keys()) put(key, dev.get(key))
+        }
+        if (!deps.has("remotion") || !deps.has("@remotion/cli") || !deps.has("@remotion/bundler") || !deps.has("@remotion/renderer")) {
+            error("package.json must include Remotion CLI, bundler, and renderer dependencies.")
+        }
+        return JSONObject()
+            .put("schemaVersion", 1)
+            .put("packageJson", Base64.encodeToString(packageBytes, Base64.NO_WRAP))
+            .put("packageLock", found["package-lock.json"]?.let { Base64.encodeToString(it, Base64.NO_WRAP) } ?: JSONObject.NULL)
+            .put("hasLockfile", found.containsKey("package-lock.json"))
+            .put("createdAt", System.currentTimeMillis())
+    }
+
     suspend fun uploadZip(
         context: Context,
         uri: Uri,
@@ -123,6 +167,14 @@ object GitHubRepositoryClient {
         val jobId = "job-" + UUID.randomUUID().toString().replace("-", "").take(16)
         val digest = MessageDigest.getInstance("SHA-256")
         val entries = org.json.JSONArray()
+        // Publish dependency metadata first so GitHub Actions can install dependencies
+        // while the full ZIP is still uploading from the phone.
+        val prepare = readPrepareMetadata(context, uri)
+        val prepareSha = createBlob(token, prepare.toString().toByteArray(Charsets.UTF_8))
+        val prepareEntries = org.json.JSONArray().put(JSONObject()
+            .put("path", ".nextcut/jobs/$jobId/prepare.json")
+            .put("mode", "100644").put("type", "blob").put("sha", prepareSha))
+        commitJob(token, jobId, prepareEntries)
         val totalSize = try {
             context.contentResolver.query(uri, arrayOf(OpenableColumns.SIZE), null, null, null)?.use { cursor ->
                 if (cursor.moveToFirst() && !cursor.isNull(0)) cursor.getLong(0).takeIf { it > 0L } ?: -1L else -1L
