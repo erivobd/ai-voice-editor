@@ -85,7 +85,7 @@ class NextCutRenderWorker(
             val run = GitHubRepositoryClient.waitForRender(token, submittedJob) { message ->
                 runBlocking {
                     if (message.startsWith("PROGRESS|")) {
-                        val parts = message.split("|", limit = 4)
+                        val parts = message.split("|", limit = 5)
                         val percent = parts.getOrNull(1)?.toIntOrNull()?.coerceIn(0, 99) ?: 0
                         val phase = parts.getOrNull(2).orEmpty()
                         val detail = parts.getOrNull(3).orEmpty()
