@@ -27,7 +27,7 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          mapfile -t MATCHES < <(git diff --name-only --diff-filter=AM HEAD^ HEAD | grep -E '^\\.nextcut/jobs/[^/]+/job\\.json$' || true)
+          mapfile -t MATCHES < <(git diff --name-only --diff-filter=AM HEAD^ HEAD | grep -E '^\.nextcut/jobs/[^/]+/job\.json$' || true)
           if [ "${#MATCHES[@]}" -ne 1 ]; then
             echo "::error::Expected exactly one submitted job.json, found ${#MATCHES[@]}"
             git diff --name-only HEAD^ HEAD
