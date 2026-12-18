@@ -946,7 +946,12 @@ private fun ProjectsPage(english: Boolean, dark: Boolean, zipName: String?, vali
     var loadError by remember { mutableStateOf<String?>(null) }
     var refreshKey by remember { mutableIntStateOf(0) }
     var selectedRelease by remember { mutableStateOf<NextCutProjectRelease?>(null) }
+    var searchQuery by remember { mutableStateOf("") }
     val context = androidx.compose.ui.platform.LocalContext.current
+    val filteredReleases = remember(releases, searchQuery) {
+        if (searchQuery.isBlank()) releases
+        else releases.filter { it.title.contains(searchQuery.trim(), ignoreCase = true) }
+    }
 
     LaunchedEffect(token, refreshKey) {
         if (token.isNullOrBlank()) {
@@ -978,6 +983,27 @@ private fun ProjectsPage(english: Boolean, dark: Boolean, zipName: String?, vali
                     Icon(Icons.Rounded.Refresh, contentDescription = if (english) "Refresh" else "রিফ্রেশ", tint = NextCutPalette.Lime)
                 }
             }
+        }
+        item {
+            OutlinedTextField(
+                value = searchQuery,
+                onValueChange = { searchQuery = it },
+                modifier = Modifier.fillMaxWidth(),
+                singleLine = true,
+                shape = RoundedCornerShape(18.dp),
+                placeholder = { Text(if (english) "Search your videos…" else "ভিডিও খুঁজে দেখো…", fontSize = 12.sp) },
+                leadingIcon = { Icon(Icons.Rounded.Search, null, tint = NextCutPalette.TextSecondary) },
+                trailingIcon = {
+                    if (searchQuery.isNotEmpty()) IconButton(onClick = { searchQuery = "" }) {
+                        Icon(Icons.Rounded.Close, contentDescription = if (english) "Clear search" else "সার্চ মুছো")
+                    }
+                },
+                colors = OutlinedTextFieldDefaults.colors(
+                    focusedBorderColor = NextCutPalette.Lime,
+                    unfocusedBorderColor = NextCutPalette.Border,
+                    cursorColor = NextCutPalette.Lime
+                )
+            )
         }
         item {
             GlassPanel(Modifier.fillMaxWidth()) {
@@ -1033,8 +1059,13 @@ private fun ProjectsPage(english: Boolean, dark: Boolean, zipName: String?, vali
                 }
             }
         }
-        items(releases.size) { index ->
-            val release = releases[index]
+        if (releases.isNotEmpty() && filteredReleases.isEmpty()) item {
+            Box(Modifier.fillMaxWidth().padding(vertical = 26.dp), contentAlignment = Alignment.Center) {
+                Text(if (english) "No videos match this search." else "এই নামে কোনো ভিডিও পাওয়া যায়নি।", color = NextCutPalette.TextSecondary, fontSize = 12.sp)
+            }
+        }
+        items(filteredReleases.size) { index ->
+            val release = filteredReleases[index]
             GlassPanel(Modifier.fillMaxWidth().clickable { selectedRelease = release }, radius = 22) {
                 Box(Modifier.fillMaxWidth().height(190.dp).clip(RoundedCornerShape(16.dp))) {
                     if (!release.thumbnailUrl.isNullOrBlank()) {
