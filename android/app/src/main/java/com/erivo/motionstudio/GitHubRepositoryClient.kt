@@ -121,7 +121,7 @@ object GitHubRepositoryClient {
             while (true) {
                 val entry = zip.nextEntry ?: break
                 if (!entry.isDirectory) {
-                    val name = entry.name.replace('\\\\', '/')
+                    val name = entry.name.replace('\\', '/')
                     val base = name.substringAfterLast('/')
                     if (base in setOf("package.json", "package-lock.json")) {
                         if (base in found) error("ZIP contains more than one $base; keep one project root.")
