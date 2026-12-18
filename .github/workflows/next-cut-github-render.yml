@@ -104,7 +104,7 @@ jobs:
           d=pathlib.Path(os.environ["JOB_DIR"])
           m=json.loads(pathlib.Path(os.environ["MANIFEST"]).read_text())
           n=int(m["chunkCount"])
-          if n<1 or n>125: raise SystemExit("Invalid ZIP chunk count")
+          if n<1 or n>32: raise SystemExit("Invalid ZIP chunk count")
           out=pathlib.Path("/tmp/next-cut-project.zip")
           h=hashlib.sha256()
           with out.open("wb") as w:
