@@ -28,6 +28,7 @@ class NextCutRenderWorker(
         const val UNIQUE_WORK_NAME = "nextcut-cloud-render"
         const val TAG = "nextcut-render"
         const val KEY_ZIP_URI = "zip_uri"
+        const val KEY_PARALLEL_JOBS = "parallel_jobs"
         private const val CHANNEL_ID = "nextcut_render_v2"
         private const val NOTIFICATION_ID = 7401
     }
@@ -52,8 +53,9 @@ class NextCutRenderWorker(
             var totalZipBytes = -1L
             var lastProgressAt = 0L
             var lastReportedBytes = 0L
+            val parallelJobs = inputData.getInt(KEY_PARALLEL_JOBS, 5).coerceIn(1, 5)
             val submittedJob = GitHubRepositoryClient.uploadZip(
-                applicationContext, Uri.parse(uriText), token,
+                applicationContext, Uri.parse(uriText), token, maxParallel = parallelJobs,
                 onJobId = { id ->
                     activeJobId = id
                     runBlocking { publishState(0, "Preparing upload · $id", "Uploading", jobId = id) }
