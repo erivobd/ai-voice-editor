@@ -5,6 +5,9 @@ import android.net.Uri
 import android.provider.OpenableColumns
 import android.util.Base64
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
 import okhttp3.MediaType.Companion.toMediaType
@@ -25,8 +28,9 @@ object GitHubRepositoryClient {
     private const val OWNER = "erivobd"
     private const val REPO = "ai-voice-editor"
     private const val API = "https://api.github.com"
-    private const val CHUNK_SIZE = 4 * 1024 * 1024
-    private const val MAX_CHUNKS = 125
+    private const val CHUNK_SIZE = 16 * 1024 * 1024
+    private const val MAX_CHUNKS = 32
+    private const val UPLOAD_PARALLELISM = 3
     private val http = OkHttpClient.Builder()
         .connectTimeout(60, java.util.concurrent.TimeUnit.SECONDS)
         // ZIP upload and large MP4 artifact downloads must survive slow mobile networks.
@@ -191,29 +195,51 @@ object GitHubRepositoryClient {
         var totalBytes = 0L
         onProgress(0L, totalSize)
         input.use { source ->
-            val buffer = ByteArray(CHUNK_SIZE)
-            while (true) {
-                var used = 0
-                while (used < buffer.size) {
-                    val n = source.read(buffer, used, buffer.size - used)
-                    if (n < 0) break
-                    used += n
+            var finished = false
+            while (!finished) {
+                // Read a small batch, then upload its large chunks concurrently.
+                val batch = ArrayList<Pair<String, ByteArray>>(UPLOAD_PARALLELISM)
+                repeat(UPLOAD_PARALLELISM) {
+                    if (finished) return@repeat
+                    val buffer = ByteArray(CHUNK_SIZE)
+                    var used = 0
+                    while (used < buffer.size) {
+                        val n = source.read(buffer, used, buffer.size - used)
+                        if (n < 0) break
+                        used += n
+                    }
+                    if (used == 0) {
+                        finished = true
+                    } else {
+                        if (chunkCount + batch.size >= MAX_CHUNKS) error("ZIP exceeds the 500 MB upload limit.")
+                        val bytes = if (used == buffer.size) buffer else buffer.copyOf(used)
+                        digest.update(bytes)
+                        batch.add("chunk-%03d.part".format(chunkCount + batch.size) to bytes)
+                        totalBytes += used
+                        if (used < buffer.size) finished = true
+                    }
                 }
-                if (used == 0) break
-                if (chunkCount >= MAX_CHUNKS) error("ZIP exceeds the 500 MB upload limit.")
-                val bytes = if (used == buffer.size) buffer.copyOf() else buffer.copyOf(used)
-                digest.update(bytes)
-                val filename = "chunk-%03d.part".format(chunkCount)
-                val blobSha = createBlob(token, bytes)
-                totalBytes += used
-                entries.put(JSONObject()
-                    .put("path", ".nextcut/jobs/$jobId/$filename")
-                    .put("mode", "100644")
-                    .put("type", "blob")
-                    .put("sha", blobSha))
-                chunkCount++
-                onProgress(totalBytes, totalSize)
-                if (used < buffer.size) break
+                if (batch.isNotEmpty()) {
+                    val completedBytes = java.util.concurrent.atomic.AtomicLong(0L)
+                    val uploaded = coroutineScope {
+                        batch.map { (filename, bytes) ->
+                            async(Dispatchers.IO) {
+                                val sha = createBlob(token, bytes)
+                                val done = completedBytes.addAndGet(bytes.size.toLong())
+                                onProgress(totalBytes - batch.sumOf { it.second.size.toLong() } + done, totalSize)
+                                filename to sha
+                            }
+                        }.awaitAll()
+                    }
+                    uploaded.forEach { (filename, sha) ->
+                        entries.put(JSONObject()
+                            .put("path", ".nextcut/jobs/$jobId/$filename")
+                            .put("mode", "100644")
+                            .put("type", "blob")
+                            .put("sha", sha))
+                        chunkCount++
+                    }
+                }
             }
         }
         if (chunkCount == 0) error("The selected ZIP is empty.")
