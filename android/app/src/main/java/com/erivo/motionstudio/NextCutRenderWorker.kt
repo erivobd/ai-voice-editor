@@ -7,6 +7,7 @@ import android.content.Context
 import android.content.Intent
 import android.net.Uri
 import android.os.Build
+import android.os.SystemClock
 import android.content.pm.ServiceInfo
 import androidx.core.app.NotificationCompat
 import androidx.work.CoroutineWorker
@@ -49,6 +50,8 @@ class NextCutRenderWorker(
 
             var uploadedBytes = 0L
             var totalZipBytes = -1L
+            var lastProgressAt = 0L
+            var lastReportedBytes = 0L
             val submittedJob = GitHubRepositoryClient.uploadZip(
                 applicationContext, Uri.parse(uriText), token,
                 onJobId = { id ->
@@ -58,12 +61,20 @@ class NextCutRenderWorker(
             ) { uploaded, total ->
                 uploadedBytes = uploaded
                 totalZipBytes = total
-                val percent = if (total > 0L) (uploaded * 100L / total).toInt().coerceIn(0, 99) else -1
-                val amount = if (total > 0L) "${formatMb(uploaded)} / ${formatMb(total)} MB" else "${formatMb(uploaded)} MB uploaded"
-                val detail = if (percent >= 0) "ZIP upload · $percent% · $amount" else "ZIP upload · $amount"
-                runBlocking {
-                    publishState(0, detail, "Uploading", percent, uploaded, total)
-                    setForeground(foregroundInfo(detail, percent.coerceAtLeast(0), false))
+                val now = SystemClock.elapsedRealtime()
+                val shouldPublish = now - lastProgressAt >= 500L ||
+                    uploaded - lastReportedBytes >= 2L * 1024L * 1024L ||
+                    (total > 0L && uploaded >= total)
+                if (shouldPublish) {
+                    val percent = if (total > 0L) (uploaded * 100L / total).toInt().coerceIn(0, 99) else -1
+                    val amount = if (total > 0L) "${formatMb(uploaded)} / ${formatMb(total)} MB" else "${formatMb(uploaded)} MB uploaded"
+                    val detail = if (percent >= 0) "ZIP upload · $percent% · $amount" else "ZIP upload · $amount"
+                    runBlocking {
+                        publishState(0, detail, "Uploading", percent, uploaded, total)
+                        setForeground(foregroundInfo(detail, percent.coerceAtLeast(0), false))
+                    }
+                    lastProgressAt = now
+                    lastReportedBytes = uploaded
                 }
             }
             publishState(0, "ZIP uploaded successfully. Starting cloud render…", "Preparing project", 100, uploadedBytes, totalZipBytes)
