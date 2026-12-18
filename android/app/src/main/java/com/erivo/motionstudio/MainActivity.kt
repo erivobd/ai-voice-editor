@@ -692,7 +692,7 @@ private fun RenderProgressOverlay(progress: Int, status: String, english: Boolea
                     Text("NEXT CUT", color = Color.White, fontWeight = FontWeight.Black, letterSpacing = 2.4.sp, fontSize = 16.sp)
                     Spacer(Modifier.weight(1f))
                     Box(Modifier.clip(CircleShape).background(Color(0x225D8CFF)).border(1.dp, Color(0x66B78AFF), CircleShape).padding(horizontal = 11.dp, vertical = 7.dp)) {
-                        Text(if (english) "CLOUD RENDER" else "ক্লাউড রেন্ডার", color = Color(0xFF9CB8FF), fontSize = 9.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.sp)
+                        Text(if (english) "CLOUD RENDER" else "ক্লাউড রেন্ডার", color = NextCutPalette.Lime, fontSize = 9.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.sp)
                     }
                 }
             }
@@ -720,7 +720,7 @@ private fun RenderProgressOverlay(progress: Int, status: String, english: Boolea
             }
             item {
                 Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(25.dp)).background(NextCutPalette.Surface).border(1.dp, Color(0x22FFFFFF), RoundedCornerShape(25.dp)).padding(17.dp), verticalArrangement = Arrangement.spacedBy(17.dp)) {
-                    Text(if (english) "RENDER PIPELINE" else "রেন্ডার প্রক্রিয়া", color = Color(0xFF91A6CB), fontSize = 9.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.5.sp)
+                    Text(if (english) "RENDER PIPELINE" else "রেন্ডার প্রক্রিয়া", color = NextCutPalette.TextPrimary, fontSize = 9.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.5.sp)
                     steps.forEachIndexed { index, step ->
                         val complete = index < phaseIndex
                         val active = index == phaseIndex
@@ -1051,7 +1051,7 @@ private fun RenderStatusPage(
                     onClick = { onSaveRenderedFile(previewFile.absolutePath) },
                     modifier = Modifier.fillMaxWidth().height(50.dp),
                     shape = RoundedCornerShape(16.dp),
-                    colors = ButtonDefaults.buttonColors(containerColor = Mint, contentColor = Color(0xFF06241B))
+                    colors = ButtonDefaults.buttonColors(containerColor = NextCutPalette.Lime, contentColor = NextCutPalette.Background)
                 ) {
                     Icon(Icons.Rounded.Download, null)
                     Spacer(Modifier.width(8.dp))
@@ -1145,8 +1145,8 @@ private fun SettingsPage(
             if (!githubConnected) {
             GlassPanel(Modifier.fillMaxWidth()) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    Box(Modifier.size(42.dp).clip(RoundedCornerShape(13.dp)).background(Color(0xFF172B20)), contentAlignment = Alignment.Center) {
-                        Icon(Icons.Rounded.Code, null, tint = Color(0xFF8BE6A6), modifier = Modifier.size(25.dp))
+                    Box(Modifier.size(42.dp).clip(RoundedCornerShape(13.dp)).background(NextCutPalette.SurfaceElevated), contentAlignment = Alignment.Center) {
+                        Icon(Icons.Rounded.Code, null, tint = NextCutPalette.Lime, modifier = Modifier.size(25.dp))
                     }
                     Spacer(Modifier.width(11.dp))
                     Column(Modifier.weight(1f)) {
@@ -1189,8 +1189,8 @@ private fun SettingsPage(
         item {
             GlassPanel(Modifier.fillMaxWidth()) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    Box(Modifier.size(44.dp).clip(RoundedCornerShape(14.dp)).background(Brush.linearGradient(listOf(ElectricBlue, Violet))), contentAlignment = Alignment.Center) {
-                        Text("N", color = Color.White, fontSize = 25.sp, fontWeight = FontWeight.Black)
+                    Box(Modifier.size(44.dp).clip(RoundedCornerShape(14.dp)).background(NextCutPalette.Lime), contentAlignment = Alignment.Center) {
+                        Text("N", color = NextCutPalette.Background, fontSize = 25.sp, fontWeight = FontWeight.Black)
                     }
                     Spacer(Modifier.width(12.dp))
                     Column {
