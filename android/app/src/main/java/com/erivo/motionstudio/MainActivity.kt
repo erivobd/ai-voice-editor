@@ -821,30 +821,6 @@ private fun HomePage(
                 }
             }
         }
-        if (renderPhase == "Uploading") item {
-            val uploadedLabel = String.format(java.util.Locale.US, "%.1f", uploadedBytes / (1024.0 * 1024.0))
-            val totalLabel = if (uploadTotalBytes > 0L) String.format(java.util.Locale.US, "%.1f", uploadTotalBytes / (1024.0 * 1024.0)) else null
-            GlassPanel(Modifier.fillMaxWidth(), radius = 24) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Icon(Icons.Rounded.CloudUpload, null, tint = ElectricBlue, modifier = Modifier.size(23.dp))
-                    Spacer(Modifier.width(9.dp))
-                    Column(Modifier.weight(1f)) {
-                        Text(if (english) "PROJECT ZIP UPLOAD" else "প্রজেক্ট ZIP আপলোড", color = ElectricBlue, fontSize = 10.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.2.sp)
-                        Text(if (english) "Sending project chunks to GitHub" else "GitHub-এ প্রজেক্টের ফাইল পাঠানো হচ্ছে", fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    }
-                    Text(if (uploadProgress >= 0) "$uploadProgress%" else "…", fontSize = 25.sp, fontWeight = FontWeight.ExtraBold, color = ElectricBlue)
-                }
-                if (uploadProgress >= 0) {
-                    LinearProgressIndicator(progress = { uploadProgress.coerceIn(0, 100) / 100f }, modifier = Modifier.fillMaxWidth().height(8.dp).clip(CircleShape), color = ElectricBlue, trackColor = Color(0x334B5D7A))
-                } else {
-                    LinearProgressIndicator(modifier = Modifier.fillMaxWidth().height(8.dp).clip(CircleShape), color = ElectricBlue, trackColor = Color(0x334B5D7A))
-                }
-                Text(
-                    if (totalLabel != null) "$uploadedLabel MB / $totalLabel MB" else if (english) "$uploadedLabel MB uploaded · total size unavailable" else "$uploadedLabel MB আপলোড হয়েছে · মোট সাইজ পাওয়া যায়নি",
-                    color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 11.sp
-                )
-            }
-        }
         item {
             GlassPanel(Modifier.fillMaxWidth(), radius = 28) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
@@ -1048,6 +1024,30 @@ private fun RenderStatusPage(
         item {
             Text(if (english) "Render status" else "রেন্ডার স্ট্যাটাস", fontSize = 29.sp, fontWeight = FontWeight.Bold)
             Text(if (english) "Saved by Android WorkManager. Your status remains after reopening the app." else "Android WorkManager-এ স্ট্যাটাস সংরক্ষিত থাকে। অ্যাপ বন্ধ করে আবার খুললেও এখানে দেখা যাবে।", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 12.sp, lineHeight = 18.sp)
+        }
+        if (renderPhase == "Uploading") item {
+            val uploadedLabel = String.format(java.util.Locale.US, "%.1f", uploadedBytes / (1024.0 * 1024.0))
+            val totalLabel = if (uploadTotalBytes > 0L) String.format(java.util.Locale.US, "%.1f", uploadTotalBytes / (1024.0 * 1024.0)) else null
+            GlassPanel(Modifier.fillMaxWidth(), radius = 24) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Icon(Icons.Rounded.CloudUpload, null, tint = ElectricBlue, modifier = Modifier.size(23.dp))
+                    Spacer(Modifier.width(9.dp))
+                    Column(Modifier.weight(1f)) {
+                        Text(if (english) "PROJECT ZIP UPLOAD" else "প্রজেক্ট ZIP আপলোড", color = ElectricBlue, fontSize = 10.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.2.sp)
+                        Text(if (english) "Sending project chunks to GitHub" else "GitHub-এ প্রজেক্টের ফাইল পাঠানো হচ্ছে", fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                    Text(if (uploadProgress >= 0) "$uploadProgress%" else "…", fontSize = 25.sp, fontWeight = FontWeight.ExtraBold, color = ElectricBlue)
+                }
+                if (uploadProgress >= 0) {
+                    LinearProgressIndicator(progress = { uploadProgress.coerceIn(0, 100) / 100f }, modifier = Modifier.fillMaxWidth().height(8.dp).clip(CircleShape), color = ElectricBlue, trackColor = Color(0x334B5D7A))
+                } else {
+                    LinearProgressIndicator(modifier = Modifier.fillMaxWidth().height(8.dp).clip(CircleShape), color = ElectricBlue, trackColor = Color(0x334B5D7A))
+                }
+                Text(
+                    if (totalLabel != null) "$uploadedLabel MB / $totalLabel MB" else if (english) "$uploadedLabel MB uploaded · total size unavailable" else "$uploadedLabel MB আপলোড হয়েছে · মোট সাইজ পাওয়া যায়নি",
+                    color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 11.sp
+                )
+            }
         }
         item {
             GlassPanel(Modifier.fillMaxWidth(), radius = 28) {
