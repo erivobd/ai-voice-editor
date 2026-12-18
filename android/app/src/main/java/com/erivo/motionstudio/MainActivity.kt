@@ -778,7 +778,7 @@ private fun RenderProgressOverlay(progress: Int, status: String, english: Boolea
                 }
             }
             item {
-                Text(if (english) "Keep Next Cut open while your render is running." else "রেন্ডার চলার সময় Next Cut অ্যাপটি খোলা রাখো।", color = NextCutPalette.TextMuted, fontSize = 10.sp)
+                Text(if (english) "You can leave Next Cut or lock your screen. Upload and rendering continue in the background." else "তুমি অ্যাপ থেকে বের হতে পারো বা স্ক্রিন লক করতে পারো। আপলোড ও রেন্ডার ব্যাকগ্রাউন্ডে চলতে থাকবে।", color = NextCutPalette.TextMuted, fontSize = 10.sp)
             }
         }
     }
