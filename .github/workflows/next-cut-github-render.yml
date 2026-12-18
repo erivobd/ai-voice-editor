@@ -2,7 +2,7 @@ name: Next Cut Five-Runner Distributed Render
 on:
   push:
     paths:
-      - ".nextcut/jobs/**/job.json"
+      - ".nextcut/jobs/**/prepare.json"
 permissions:
   contents: write
 concurrency:
@@ -16,28 +16,84 @@ jobs:
     timeout-minutes: 30
     outputs:
       job_dir: ${{ steps.job.outputs.dir }}
+      deps_key: ${{ steps.deps.outputs.key }}
     steps:
       - uses: actions/checkout@v4
         with:
           ref: ${{ github.sha }}
           fetch-depth: 2
-          persist-credentials: false
-      - name: Find submitted job
+          persist-credentials: true
+      - name: Find preparation manifest
         id: job
         shell: bash
         run: |
           set -euo pipefail
-          mapfile -t MATCHES < <(git diff --name-only --diff-filter=AM HEAD^ HEAD | grep -E '^\.nextcut/jobs/[^/]+/job\.json$' || true)
-          if [ "${#MATCHES[@]}" -ne 1 ]; then
-            echo "::error::Expected exactly one submitted job.json, found ${#MATCHES[@]}"
+          mapfile -t MATCHES < <(git diff --name-only --diff-filter=AM HEAD^ HEAD | grep -E '^\.nextcut/jobs/[^/]+/prepare\.json$' || true)
+          if [ "\${#MATCHES[@]}" -ne 1 ]; then
+            echo "::error::Expected exactly one prepare.json, found \${#MATCHES[@]}"
             git diff --name-only HEAD^ HEAD
             exit 1
           fi
-          FILE="${MATCHES[0]}"
-          test -f "$FILE" || { echo "::error::Job manifest is missing: $FILE"; exit 1; }
+          FILE="\${MATCHES[0]}"
+          test -f "$FILE" || { echo "::error::Preparation manifest is missing: $FILE"; exit 1; }
           DIR="$(dirname "$FILE")"
           echo "dir=$DIR" >> "$GITHUB_OUTPUT"
           echo "manifest=$FILE" >> "$GITHUB_OUTPUT"
+      - name: Prepare dependency package
+        id: deps
+        env:
+          MANIFEST: \${{ steps.job.outputs.manifest }}
+        run: |
+          set -euo pipefail
+          mkdir -p /tmp/nextcut-deps
+          python3 - <<'PY'
+          import base64,json,os,pathlib
+          m=json.loads(pathlib.Path(os.environ["MANIFEST"]).read_text())
+          root=pathlib.Path("/tmp/nextcut-deps")
+          (root/"package.json").write_bytes(base64.b64decode(m["packageJson"]))
+          if m.get("hasLockfile") and m.get("packageLock"):
+            (root/"package-lock.json").write_bytes(base64.b64decode(m["packageLock"]))
+          PY
+          HASH="$(sha256sum /tmp/nextcut-deps/package-lock.json 2>/dev/null | cut -d' ' -f1)"
+          if [ -z "$HASH" ]; then HASH="$(sha256sum /tmp/nextcut-deps/package.json | cut -d' ' -f1)"; fi
+          echo "key=nextcut-deps-node22-$HASH" >> "$GITHUB_OUTPUT"
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: Restore or install prepared dependencies
+        id: dependency-cache
+        uses: actions/cache@v4
+        with:
+          path: |
+            /tmp/nextcut-deps/node_modules
+            /home/runner/.cache/remotion
+          key: \${{ steps.deps.outputs.key }}
+      - name: Install dependencies while ZIP uploads
+        if: steps.dependency-cache.outputs.cache-hit != 'true'
+        working-directory: /tmp/nextcut-deps
+        run: |
+          set -euo pipefail
+          if [ -f package-lock.json ]; then npm ci --no-audit --no-fund; else npm install --no-audit --no-fund; fi
+          npx remotion browser ensure
+      - name: Wait for phone upload to finish
+        env:
+          JOB_DIR: \${{ steps.job.outputs.dir }}
+        run: |
+          set -euo pipefail
+          READY=0
+          for attempt in $(seq 1 270); do
+            git fetch --quiet origin main
+            if git show "origin/main:$JOB_DIR/job.json" >/dev/null 2>&1; then
+              git checkout origin/main -- "$JOB_DIR"
+              READY=1
+              break
+            fi
+            sleep 10
+          done
+          if [ "$READY" -ne 1 ]; then
+            echo "::error::Timed out waiting for the phone to finish uploading the project ZIP."
+            exit 1
+          fi
       - name: Reassemble and verify ZIP
         env:
           JOB_DIR: ${{ steps.job.outputs.dir }}
@@ -93,12 +149,17 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: "22"
-      - name: Install project dependencies
+      - uses: actions/cache@v4
+        with:
+          path: |
+            /tmp/nextcut-deps/node_modules
+            /home/runner/.cache/remotion
+          key: \${{ needs.prepare.outputs.deps_key }}
+      - name: Attach preinstalled dependencies
         run: |
           set -euo pipefail
-          PROJECT_ROOT="$(python3 -c 'import json;print(json.load(open("/tmp/nextcut-project-info"))["projectRoot"])')"
-          cd "$PROJECT_ROOT"
-          if [ -f package-lock.json ]; then npm ci --no-audit --no-fund; else npm install --no-audit --no-fund; fi
+          PROJECT_ROOT="$(python3 -c 'import json;print(json.load(open("/tmp/next-cut-project-info"))["projectRoot"])')"
+          ln -s /tmp/nextcut-deps/node_modules "$PROJECT_ROOT/node_modules"
       - name: Render this runner's frame range
         env:
           GH_TOKEN: ${{ github.token }}
@@ -158,13 +219,19 @@ jobs:
         if: needs.prepare.result == 'success' && needs.render-chunk.result == 'success'
         with:
           node-version: "22"
-      - name: Install dependencies for final mux
+      - uses: actions/cache@v4
+        if: needs.prepare.result == 'success' && needs.render-chunk.result == 'success'
+        with:
+          path: |
+            /tmp/nextcut-deps/node_modules
+            /home/runner/.cache/remotion
+          key: \${{ needs.prepare.outputs.deps_key }}
+      - name: Attach prepared dependencies for final mux
         if: needs.prepare.result == 'success' && needs.render-chunk.result == 'success'
         run: |
           set -euo pipefail
-          PROJECT_ROOT="$(python3 -c 'import json;print(json.load(open("/tmp/nextcut-project-info"))["projectRoot"])')"
-          cd "$PROJECT_ROOT"
-          if [ -f package-lock.json ]; then npm ci --no-audit --no-fund; else npm install --no-audit --no-fund; fi
+          PROJECT_ROOT="$(python3 -c 'import json;print(json.load(open("/tmp/next-cut-project-info"))["projectRoot"])')"
+          ln -s /tmp/nextcut-deps/node_modules "$PROJECT_ROOT/node_modules"
       - name: Combine rendered chunks into MP4
         id: combine
         if: needs.prepare.result == 'success' && needs.render-chunk.result == 'success'
