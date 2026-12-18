@@ -61,6 +61,8 @@ import androidx.compose.ui.viewinterop.AndroidView
 import androidx.media3.common.MediaItem
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.ui.PlayerView
+import coil.compose.AsyncImage
+import androidx.compose.ui.layout.ContentScale
 import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.preferencesDataStore
@@ -376,7 +378,7 @@ private fun NextCutApp(context: Context, onDownloadUpdate: (AppReleaseUpdate) ->
                                 }
                             }
                         )
-                        1 -> ProjectsPage(english, dark, zipName, validation)
+                        1 -> ProjectsPage(english, dark, zipName, validation, GitHubDeviceAuth.getToken(context))
                         2 -> RenderStatusPage(
                             english, rendering, renderProgress, renderStatus, previewUrl, renderWork?.state?.name ?: "IDLE",
                             renderPhase, uploadProgress, uploadedBytes, uploadTotalBytes,
@@ -935,13 +937,44 @@ private fun WorkflowStep(number: String, label: String, icon: androidx.compose.u
 }
 
 @Composable
-private fun ProjectsPage(english: Boolean, dark: Boolean, zipName: String?, validation: String?) {
+private fun ProjectsPage(english: Boolean, dark: Boolean, zipName: String?, validation: String?, token: String?) {
+    var releases by remember { mutableStateOf<List<NextCutProjectRelease>>(emptyList()) }
+    var loading by remember { mutableStateOf(false) }
+    var loadError by remember { mutableStateOf<String?>(null) }
+    var refreshKey by remember { mutableIntStateOf(0) }
+    var selectedRelease by remember { mutableStateOf<NextCutProjectRelease?>(null) }
+    val context = androidx.compose.ui.platform.LocalContext.current
+
+    LaunchedEffect(token, refreshKey) {
+        if (token.isNullOrBlank()) {
+            releases = emptyList()
+            loadError = if (english) "Connect GitHub in Settings to view your render library." else "রেন্ডার লাইব্রেরি দেখতে Settings থেকে GitHub সংযুক্ত করো।"
+            return@LaunchedEffect
+        }
+        loading = true
+        loadError = null
+        try {
+            releases = GitHubRepositoryClient.fetchRenderReleases(token)
+        } catch (e: Exception) {
+            loadError = e.message?.take(220) ?: if (english) "Could not load releases." else "রিলিজ লোড করা যায়নি।"
+        } finally {
+            loading = false
+        }
+    }
+
     LazyColumn(Modifier.fillMaxSize().padding(horizontal = 18.dp),
         contentPadding = PaddingValues(top = 26.dp, bottom = 28.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
         item {
-            Text(if (english) "Projects" else "প্রজেক্ট", fontSize = 29.sp, fontWeight = FontWeight.Bold)
-            Text(if (english) "Your selected project and renders." else "তোমার নির্বাচিত প্রজেক্ট ও রেন্ডার।",
-                color = NextCutPalette.TextSecondary, fontSize = 12.sp)
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f)) {
+                    Text(if (english) "Projects" else "প্রজেক্ট", fontSize = 29.sp, fontWeight = FontWeight.Bold)
+                    Text(if (english) "Your complete video library." else "তোমার তৈরি করা সব ভিডিও এক জায়গায়।",
+                        color = NextCutPalette.TextSecondary, fontSize = 12.sp)
+                }
+                IconButton(onClick = { refreshKey++ }, enabled = !loading) {
+                    Icon(Icons.Rounded.Refresh, contentDescription = if (english) "Refresh" else "রিফ্রেশ", tint = NextCutPalette.Lime)
+                }
+            }
         }
         item {
             GlassPanel(Modifier.fillMaxWidth()) {
@@ -949,37 +982,141 @@ private fun ProjectsPage(english: Boolean, dark: Boolean, zipName: String?, vali
                     Icon(Icons.Rounded.VideoLibrary, null, tint = NextCutPalette.Lime, modifier = Modifier.size(25.dp))
                     Spacer(Modifier.width(11.dp))
                     Column(Modifier.weight(1f)) {
-                        Text(if (english) "Render library" else "রেন্ডার লাইব্রেরি", fontWeight = FontWeight.Bold, fontSize = 16.sp)
-                        Text(if (english) "Completed videos appear here." else "তৈরি হওয়া ভিডিও এখানে পাওয়া যাবে।",
-                            color = NextCutPalette.TextSecondary, fontSize = 11.sp)
+                        Text(if (english) "Render library" else "ভিডিও লাইব্রেরি", fontWeight = FontWeight.Bold, fontSize = 16.sp)
+                        Text(
+                            if (english) "${releases.size} videos · All published render releases" else "${releases.size}টি ভিডিও · সব প্রকাশিত Render Release",
+                            color = NextCutPalette.TextSecondary, fontSize = 11.sp
+                        )
+                    }
+                    if (loading) CircularProgressIndicator(Modifier.size(20.dp), color = NextCutPalette.Lime, strokeWidth = 2.dp)
+                }
+            }
+        }
+        if (zipName != null) item {
+            GlassPanel(Modifier.fillMaxWidth()) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Icon(Icons.Rounded.FolderZip, null, tint = NextCutPalette.Lime, modifier = Modifier.size(23.dp))
+                    Spacer(Modifier.width(10.dp))
+                    Column(Modifier.weight(1f)) {
+                        Text(zipName, maxLines = 1, overflow = TextOverflow.Ellipsis, fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
+                        Text(validation ?: if (english) "Selected on device" else "ফোনে নির্বাচন করা হয়েছে",
+                            color = NextCutPalette.TextSecondary, fontSize = 10.sp)
                     }
                 }
             }
         }
-        item {
-            if (zipName != null) {
-                GlassPanel(Modifier.fillMaxWidth()) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Icon(Icons.Rounded.FolderZip, null, tint = NextCutPalette.Lime, modifier = Modifier.size(25.dp))
-                        Spacer(Modifier.width(10.dp))
-                        Column(Modifier.weight(1f)) {
-                            Text(zipName, maxLines = 1, overflow = TextOverflow.Ellipsis, fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
-                            Text(validation ?: if (english) "Selected on device" else "ফোনে নির্বাচন করা হয়েছে",
-                                color = NextCutPalette.TextSecondary, fontSize = 10.sp)
+        if (loadError != null) item {
+            GlassPanel(Modifier.fillMaxWidth()) {
+                Icon(Icons.Rounded.CloudOff, null, tint = Color(0xFFFF8A80), modifier = Modifier.size(26.dp))
+                Spacer(Modifier.height(8.dp))
+                Text(loadError.orEmpty(), color = NextCutPalette.TextSecondary, fontSize = 12.sp, lineHeight = 18.sp)
+                Spacer(Modifier.height(10.dp))
+                OutlinedButton(onClick = { refreshKey++ }, enabled = !loading) {
+                    Icon(Icons.Rounded.Refresh, null)
+                    Spacer(Modifier.width(6.dp))
+                    Text(if (english) "Try again" else "আবার চেষ্টা করো")
+                }
+            }
+        }
+        if (!loading && loadError == null && releases.isEmpty()) item {
+            Box(Modifier.fillMaxWidth().padding(vertical = 38.dp), contentAlignment = Alignment.Center) {
+                Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                    Icon(Icons.Rounded.VideoLibrary, null, tint = NextCutPalette.TextSecondary, modifier = Modifier.size(48.dp))
+                    Spacer(Modifier.height(12.dp))
+                    Text(if (english) "No rendered videos yet" else "এখনো কোনো Render করা ভিডিও নেই",
+                        color = NextCutPalette.TextSecondary, fontSize = 13.sp)
+                    Text(if (english) "Your completed renders will appear here automatically." else "রেন্ডার শেষ হলেই ভিডিও এখানে চলে আসবে।",
+                        color = NextCutPalette.TextSecondary, fontSize = 11.sp)
+                }
+            }
+        }
+        items(releases.size) { index ->
+            val release = releases[index]
+            GlassPanel(Modifier.fillMaxWidth().clickable { selectedRelease = release }, radius = 22) {
+                Box(Modifier.fillMaxWidth().height(190.dp).clip(RoundedCornerShape(16.dp))) {
+                    if (!release.thumbnailUrl.isNullOrBlank()) {
+                        AsyncImage(
+                            model = release.thumbnailUrl,
+                            contentDescription = release.title,
+                            contentScale = ContentScale.Crop,
+                            modifier = Modifier.fillMaxSize()
+                        )
+                    } else {
+                        Box(Modifier.fillMaxSize().background(Brush.linearGradient(listOf(Color(0xFF263238), Color(0xFF101820)))),
+                            contentAlignment = Alignment.Center) {
+                            Icon(Icons.Rounded.Movie, null, tint = NextCutPalette.Lime, modifier = Modifier.size(58.dp))
                         }
                     }
-                }
-            } else {
-                Box(Modifier.fillMaxWidth().padding(vertical = 28.dp), contentAlignment = Alignment.Center) {
-                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                        Icon(Icons.Rounded.VideoLibrary, null, tint = NextCutPalette.TextSecondary, modifier = Modifier.size(42.dp))
-                        Spacer(Modifier.height(10.dp))
-                        Text(if (english) "No projects selected" else "কোনো প্রজেক্ট নির্বাচন করা হয়নি",
-                            color = NextCutPalette.TextSecondary, fontSize = 12.sp)
+                    Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.18f)), contentAlignment = Alignment.Center) {
+                        Box(Modifier.size(54.dp).background(Color.Black.copy(alpha = 0.62f), CircleShape),
+                            contentAlignment = Alignment.Center) {
+                            Icon(Icons.Rounded.PlayArrow, null, tint = Color.White, modifier = Modifier.size(38.dp))
+                        }
                     }
+                    Surface(
+                        modifier = Modifier.align(Alignment.BottomEnd).padding(10.dp),
+                        color = Color.Black.copy(alpha = 0.78f), shape = RoundedCornerShape(7.dp)
+                    ) {
+                        Text("MP4", modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
+                            color = Color.White, fontSize = 10.sp, fontWeight = FontWeight.Bold)
+                    }
+                }
+                Spacer(Modifier.height(12.dp))
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Column(Modifier.weight(1f)) {
+                        Text(release.title, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                            fontWeight = FontWeight.Bold, fontSize = 15.sp)
+                        Text(
+                            release.publishedAt.take(10) + "  ·  " + String.format(java.util.Locale.US, "%.1f MB", release.sizeBytes / (1024.0 * 1024.0)),
+                            color = NextCutPalette.TextSecondary, fontSize = 11.sp
+                        )
+                    }
+                    Icon(Icons.Rounded.PlayCircle, null, tint = NextCutPalette.Lime, modifier = Modifier.size(30.dp))
                 }
             }
         }
+    }
+
+    selectedRelease?.let { release ->
+        val player = remember(release.videoUrl) {
+            ExoPlayer.Builder(context).build().apply {
+                setMediaItem(MediaItem.fromUri(Uri.parse(release.videoUrl)))
+                prepare()
+                playWhenReady = true
+            }
+        }
+        DisposableEffect(player) { onDispose { player.release() } }
+        AlertDialog(
+            onDismissRequest = { selectedRelease = null },
+            title = { Text(release.title, maxLines = 1, overflow = TextOverflow.Ellipsis) },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    AndroidView(
+                        factory = { viewContext ->
+                            PlayerView(viewContext).apply {
+                                this.player = player
+                                useController = true
+                                controllerAutoShow = true
+                            }
+                        },
+                        update = { it.player = player },
+                        modifier = Modifier.fillMaxWidth().aspectRatio(16f / 9f).clip(RoundedCornerShape(14.dp))
+                    )
+                    Text(
+                        if (english) "Streaming preview · ${release.publishedAt.take(10)}" else "অনলাইন প্রিভিউ · ${release.publishedAt.take(10)}",
+                        color = NextCutPalette.TextSecondary, fontSize = 11.sp
+                    )
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = { selectedRelease = null }) {
+                    Text(if (english) "Close" else "বন্ধ করো")
+                }
+            },
+            containerColor = NextCutPalette.Surface,
+            titleContentColor = NextCutPalette.TextPrimary,
+            textContentColor = NextCutPalette.TextSecondary
+        )
     }
 }
 
