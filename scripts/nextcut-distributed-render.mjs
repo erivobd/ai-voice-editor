@@ -1,7 +1,11 @@
 import path from "node:path";
 import fs from "node:fs";
-import { bundle } from "@remotion/bundler";
-import { selectComposition, renderMedia, combineChunks } from "@remotion/renderer";
+const { bundle } = await import("@remotion/bundler");
+const renderer = await import("@remotion/renderer");
+const { selectComposition, renderMedia, combineChunks } = renderer;
+if (typeof combineChunks !== "function") {
+  throw new Error("Five-runner rendering needs @remotion/renderer v4.0.279 or newer (combineChunks() is unavailable). Update the Remotion dependencies in the submitted project ZIP.");
+}
 
 const MODE = process.argv[2] || "worker";
 const ROOT = process.env.PROJECT_ROOT;
@@ -187,7 +191,7 @@ if (MODE === "worker") {
     framesPerChunk,
     preferLossless: false,
     compositionDurationInFrames: composition.durationInFrames,
-    onProgress: ({ progress }) => console.log("Combining output: " + Math.round(progress * 100) + "%"),
+    onProgress: ({ totalProgress }) => console.log("Combining output: " + Math.round(totalProgress * 100) + "%"),
   });
   if (!fs.existsSync(outputLocation) || fs.statSync(outputLocation).size === 0) throw new Error("Final MP4 was not created.");
   console.log("Final MP4 ready: " + outputLocation);
