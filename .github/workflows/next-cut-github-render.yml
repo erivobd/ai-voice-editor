@@ -19,6 +19,7 @@ jobs:
     outputs:
       job_dir: ${{ steps.job.outputs.dir }}
       deps_key: ${{ steps.deps.outputs.key }}
+      max_parallel: ${{ steps.parallel.outputs.max_parallel }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -96,6 +97,15 @@ jobs:
             echo "::error::Timed out waiting for the phone to finish uploading the project ZIP."
             exit 1
           fi
+      - name: Read requested parallel runner count
+        id: parallel
+        env:
+          JOB_DIR: ${{ steps.job.outputs.dir }}
+        run: |
+          set -euo pipefail
+          VALUE="$(python3 -c 'import json,os,pathlib; m=json.loads((pathlib.Path(os.environ["JOB_DIR"])/"job.json").read_text()); print(max(1,min(5,int(m.get("maxParallel",5)))))')"
+          echo "max_parallel=$VALUE" >> "$GITHUB_OUTPUT"
+          echo "Using $VALUE parallel render runner(s)."
       - name: Reassemble or download and verify ZIP
         env:
           JOB_DIR: ${{ steps.job.outputs.dir }}
@@ -140,7 +150,7 @@ jobs:
     timeout-minutes: 180
     strategy:
       fail-fast: false
-      max-parallel: 5
+      max-parallel: ${{ needs.prepare.outputs.max_parallel }}
       matrix:
         chunk: [0, 1, 2, 3, 4]
     steps:
