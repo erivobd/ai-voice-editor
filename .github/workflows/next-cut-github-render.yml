@@ -109,12 +109,7 @@ jobs:
             url=m.get("sourceAssetUrl","")
             if not url.startswith("https://github.com/"):
               raise SystemExit("Invalid source asset URL")
-            request=urllib.request.Request(url,headers={"Authorization":"Bearer "+os.environ["GH_TOKEN"],"Accept":"application/octet-stream"})
-            with urllib.request.urlopen(request,timeout=300) as response, out.open("wb") as target:
-              while True:
-                block=response.read(1024*1024)
-                if not block: break
-                target.write(block)
+            subprocess.run(["curl","--fail","--location","--silent","--show-error","--retry","3","--retry-all-errors","-H","Authorization: Bearer "+os.environ["GH_TOKEN"],url,"-o",str(out)],check=True,timeout=900)
           else:
             n=int(m["chunkCount"])
             if n<1 or n>64: raise SystemExit("Invalid ZIP chunk count")
