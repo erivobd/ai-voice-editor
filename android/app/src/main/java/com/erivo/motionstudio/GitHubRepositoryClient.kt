@@ -221,6 +221,8 @@ object GitHubRepositoryClient {
                     if (used == 0) {
                         finished = true
                     } else {
+                        val alreadyRead = totalBytes + batch.sumOf { it.second.size.toLong() }
+                        if (alreadyRead + used > MAX_UPLOAD_BYTES) error("ZIP exceeds the 500 MiB upload limit.")
                         if (chunkCount + batch.size >= MAX_CHUNKS) error("ZIP exceeds the 500 MiB upload limit.")
                         val bytes = if (used == buffer.size) buffer else buffer.copyOf(used)
                         digest.update(bytes)
