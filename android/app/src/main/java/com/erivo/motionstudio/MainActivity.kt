@@ -181,6 +181,10 @@ private fun NextCutApp(context: Context, onDownloadUpdate: (AppReleaseUpdate) ->
         WorkInfo.State.BLOCKED -> "Render is waiting to start…"
         else -> null
     }
+    val renderPhase = renderWork?.progress?.getString("phase").orEmpty()
+    val uploadProgress = renderWork?.progress?.getInt("upload_percent", -1) ?: -1
+    val uploadedBytes = renderWork?.progress?.getLong("uploaded_bytes", 0L) ?: 0L
+    val uploadTotalBytes = renderWork?.progress?.getLong("total_bytes", -1L) ?: -1L
     val renderedFile = renderWork?.outputData?.getString("file_path")
     val dark = prefs?.get(KEY_DARK) ?: true
     val english = prefs?.get(KEY_ENGLISH) ?: false
@@ -349,6 +353,7 @@ private fun NextCutApp(context: Context, onDownloadUpdate: (AppReleaseUpdate) ->
                         1 -> ProjectsPage(english, dark, zipName, validation)
                         2 -> RenderStatusPage(
                             english, rendering, renderProgress, renderStatus, renderedFile, renderWork?.state?.name ?: "IDLE",
+                            renderPhase, uploadProgress, uploadedBytes, uploadTotalBytes,
                             onSaveRenderedFile = { path ->
                                 scope.launch {
                                     val saved = withContext(Dispatchers.IO) { saveRenderedVideoToGallery(context, path) }
@@ -816,6 +821,30 @@ private fun HomePage(
                 }
             }
         }
+        if (renderPhase == "Uploading") item {
+            val uploadedLabel = String.format(java.util.Locale.US, "%.1f", uploadedBytes / (1024.0 * 1024.0))
+            val totalLabel = if (uploadTotalBytes > 0L) String.format(java.util.Locale.US, "%.1f", uploadTotalBytes / (1024.0 * 1024.0)) else null
+            GlassPanel(Modifier.fillMaxWidth(), radius = 24) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Icon(Icons.Rounded.CloudUpload, null, tint = ElectricBlue, modifier = Modifier.size(23.dp))
+                    Spacer(Modifier.width(9.dp))
+                    Column(Modifier.weight(1f)) {
+                        Text(if (english) "PROJECT ZIP UPLOAD" else "প্রজেক্ট ZIP আপলোড", color = ElectricBlue, fontSize = 10.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.2.sp)
+                        Text(if (english) "Sending project chunks to GitHub" else "GitHub-এ প্রজেক্টের ফাইল পাঠানো হচ্ছে", fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                    Text(if (uploadProgress >= 0) "$uploadProgress%" else "…", fontSize = 25.sp, fontWeight = FontWeight.ExtraBold, color = ElectricBlue)
+                }
+                if (uploadProgress >= 0) {
+                    LinearProgressIndicator(progress = { uploadProgress.coerceIn(0, 100) / 100f }, modifier = Modifier.fillMaxWidth().height(8.dp).clip(CircleShape), color = ElectricBlue, trackColor = Color(0x334B5D7A))
+                } else {
+                    LinearProgressIndicator(modifier = Modifier.fillMaxWidth().height(8.dp).clip(CircleShape), color = ElectricBlue, trackColor = Color(0x334B5D7A))
+                }
+                Text(
+                    if (totalLabel != null) "$uploadedLabel MB / $totalLabel MB" else if (english) "$uploadedLabel MB uploaded · total size unavailable" else "$uploadedLabel MB আপলোড হয়েছে · মোট সাইজ পাওয়া যায়নি",
+                    color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 11.sp
+                )
+            }
+        }
         item {
             GlassPanel(Modifier.fillMaxWidth(), radius = 28) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
@@ -998,7 +1027,9 @@ private fun ProjectsPage(english: Boolean, dark: Boolean, zipName: String?, vali
 @Composable
 private fun RenderStatusPage(
     english: Boolean, rendering: Boolean, progress: Int, status: String?,
-    renderedFile: String?, workState: String, onSaveRenderedFile: (String) -> Unit
+    renderedFile: String?, workState: String, renderPhase: String,
+    uploadProgress: Int, uploadedBytes: Long, uploadTotalBytes: Long,
+    onSaveRenderedFile: (String) -> Unit
 ) {
     val context = androidx.compose.ui.platform.LocalContext.current
     val previewFile = renderedFile?.let(::File)?.takeIf { it.exists() && it.length() > 0L }
@@ -1022,7 +1053,7 @@ private fun RenderStatusPage(
             GlassPanel(Modifier.fillMaxWidth(), radius = 28) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Column(Modifier.weight(1f)) {
-                        Text(if (rendering) (if (english) "CLOUD RENDER RUNNING" else "ক্লাউড রেন্ডার চলছে") else if (workState == "SUCCEEDED") (if (english) "RENDER COMPLETED" else "রেন্ডার সম্পন্ন") else if (workState == "FAILED") (if (english) "RENDER FAILED" else "রেন্ডার ব্যর্থ") else (if (english) "LATEST RENDER" else "সর্বশেষ রেন্ডার"), color = ElectricBlue, fontSize = 10.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.3.sp)
+                        Text(if (rendering && renderPhase == "Uploading") (if (english) "UPLOADING PROJECT ZIP" else "প্রজেক্ট ZIP আপলোড হচ্ছে") else if (rendering) (if (english) "CLOUD RENDER RUNNING" else "ক্লাউড রেন্ডার চলছে") else if (workState == "SUCCEEDED") (if (english) "RENDER COMPLETED" else "রেন্ডার সম্পন্ন") else if (workState == "FAILED") (if (english) "RENDER FAILED" else "রেন্ডার ব্যর্থ") else (if (english) "LATEST RENDER" else "সর্বশেষ রেন্ডার"), color = ElectricBlue, fontSize = 10.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.3.sp)
                         Text("$safeProgress%", fontSize = 52.sp, fontWeight = FontWeight.ExtraBold, letterSpacing = (-2).sp)
                     }
                     if (rendering) CircularProgressIndicator(Modifier.size(34.dp), color = ElectricBlue, strokeWidth = 3.dp)
