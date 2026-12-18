@@ -13,6 +13,9 @@ import kotlinx.coroutines.withContext
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
 import okhttp3.Request
+import okhttp3.RequestBody
+import okhttp3.MediaType
+import okio.BufferedSink
 import okhttp3.RequestBody.Companion.toRequestBody
 import org.json.JSONObject
 import java.io.BufferedInputStream
@@ -185,6 +188,61 @@ object GitHubRepositoryClient {
             .put("createdAt", System.currentTimeMillis())
     }
 
+
+    private fun createSourceRelease(token: String, tag: String): JSONObject {
+        val payload = JSONObject()
+            .put("tag_name", tag)
+            .put("name", "Next Cut source $tag")
+            .put("body", "Temporary source ZIP for Next Cut render. Automatically cleaned up after 24 hours.")
+            .put("draft", false)
+            .put("prerelease", true)
+        return executeJson(token, "POST", "$API/repos/$OWNER/$REPO/releases", payload)
+    }
+
+    private fun uploadReleaseAsset(
+        token: String,
+        uploadUrlTemplate: String,
+        fileName: String,
+        file: File,
+        onProgress: (Long, Long) -> Unit
+    ): JSONObject {
+        val uploadUrl = uploadUrlTemplate.substringBefore("{") +
+            "?name=" + java.net.URLEncoder.encode(fileName, "UTF-8")
+        val mediaType = "application/zip".toMediaType()
+        val body = object : RequestBody() {
+            override fun contentType() = mediaType
+            override fun contentLength() = file.length()
+            override fun writeTo(sink: BufferedSink) {
+                var sent = 0L
+                file.inputStream().buffered(256 * 1024).use { input ->
+                    val buffer = ByteArray(256 * 1024)
+                    while (true) {
+                        val count = input.read(buffer)
+                        if (count < 0) break
+                        sink.write(buffer, 0, count)
+                        sent += count
+                        onProgress(sent, file.length())
+                    }
+                }
+            }
+        }
+        val request = Request.Builder()
+            .url(uploadUrl)
+            .header("Authorization", "Bearer $token")
+            .header("Accept", "application/vnd.github+json")
+            .header("X-GitHub-Api-Version", "2022-11-28")
+            .header("User-Agent", "NextCut-Android")
+            .post(body)
+            .build()
+        http.newCall(request).execute().use { response ->
+            val text = response.body?.string().orEmpty()
+            if (!response.isSuccessful) {
+                throw IllegalStateException("GitHub direct ZIP upload ${response.code}: ${errorMessage(text)}")
+            }
+            return JSONObject(text)
+        }
+    }
+
     suspend fun uploadZip(
         context: Context,
         uri: Uri,
@@ -210,6 +268,59 @@ object GitHubRepositoryClient {
             } ?: -1L
         } catch (_: Exception) { -1L }
         if (totalSize > MAX_UPLOAD_BYTES) error("ZIP exceeds the 500 MiB upload limit.")
+
+        // Preferred path: one continuous binary upload to a temporary GitHub Release asset.
+        // Keep the existing Git blob/chunk path below as a compatibility fallback.
+        val directFile = File(context.cacheDir, "nextcut-${jobId}.zip")
+        try {
+            context.contentResolver.openInputStream(uri)?.use { source ->
+                directFile.outputStream().buffered(256 * 1024).use { target ->
+                    val buffer = ByteArray(256 * 1024)
+                    while (true) {
+                        val n = source.read(buffer)
+                        if (n < 0) break
+                        target.write(buffer, 0, n)
+                    }
+                }
+            } ?: error("Cannot open selected ZIP.")
+            if (directFile.length() <= 0L) error("The selected ZIP is empty.")
+            val sourceTag = "src-$jobId"
+            val sourceRelease = createSourceRelease(token, sourceTag)
+            val asset = uploadReleaseAsset(token, sourceRelease.getString("upload_url"), "project.zip", directFile) { sent, total ->
+                onProgress(sent, total)
+            }
+            val sha256 = MessageDigest.getInstance("SHA-256").let { digest ->
+                directFile.inputStream().buffered(256 * 1024).use { input ->
+                    val buffer = ByteArray(256 * 1024)
+                    while (true) { val n = input.read(buffer); if (n < 0) break; digest.update(buffer, 0, n) }
+                }
+                digest.digest().joinToString("") { "%02x".format(it) }
+            }
+            val manifest = JSONObject()
+                .put("schemaVersion", 1)
+                .put("jobId", jobId)
+                .put("uploadMode", "release_asset")
+                .put("sourceReleaseTag", sourceTag)
+                .put("sourceAssetUrl", asset.getString("browser_download_url"))
+                .put("sizeBytes", directFile.length())
+                .put("sha256", sha256)
+                .put("chunkCount", 0)
+                .put("submittedAt", System.currentTimeMillis())
+            val manifestSha = createBlob(token, manifest.toString().toByteArray(Charsets.UTF_8))
+            val jobEntries = org.json.JSONArray().put(JSONObject()
+                .put("path", ".nextcut/jobs/$jobId/job.json")
+                .put("mode", "100644").put("type", "blob").put("sha", manifestSha))
+            commitJob(token, jobId, jobEntries)
+            onProgress(directFile.length(), totalSize)
+            return@withContext "$jobId@${prepareCommitSha}"
+        } catch (directError: Exception) {
+            // A failed direct request falls through to the established chunked Git fallback.
+            // The failed source release is left for the scheduled 24-hour cleanup.
+            onProgress(0L, totalSize)
+        } finally {
+            directFile.delete()
+        }
+
         val input = context.contentResolver.openInputStream(uri) ?: error("Cannot open selected ZIP.")
         var chunkCount = 0
         var totalBytes = 0L
