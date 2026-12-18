@@ -502,8 +502,8 @@ private fun NextCutApp(context: Context, onDownloadUpdate: (AppReleaseUpdate) ->
 private fun AmbientGlow() {
     Canvas(Modifier.fillMaxSize()) {
         drawRect(Brush.verticalGradient(listOf(NextCutPalette.Background, NextCutPalette.Background, NextCutPalette.Background)))
-        drawCircle(Brush.radialGradient(listOf(Color(0x33B78AFF), Color.Transparent), center = Offset(size.width * .85f, size.height * .08f), radius = size.width * .75f), radius = size.width * .75f, center = Offset(size.width * .85f, size.height * .08f))
-        drawCircle(Brush.radialGradient(listOf(Color(0x229B7ED0), Color.Transparent), center = Offset(size.width * .08f, size.height * .72f), radius = size.width * .62f), radius = size.width * .62f, center = Offset(size.width * .08f, size.height * .72f))
+        drawCircle(Brush.radialGradient(listOf(NextCutPalette.Lime.copy(alpha = 0.12f), Color.Transparent), center = Offset(size.width * .85f, size.height * .08f), radius = size.width * .75f), radius = size.width * .75f, center = Offset(size.width * .85f, size.height * .08f))
+        drawCircle(Brush.radialGradient(listOf(NextCutPalette.Lime.copy(alpha = 0.08f), Color.Transparent), center = Offset(size.width * .08f, size.height * .72f), radius = size.width * .62f), radius = size.width * .62f, center = Offset(size.width * .08f, size.height * .72f))
     }
 }
 
@@ -683,15 +683,15 @@ private fun RenderProgressOverlay(progress: Int, status: String, english: Boolea
     }
     Box(Modifier.fillMaxSize().background(NextCutPalette.Background).padding(WindowInsets.safeDrawing.asPaddingValues())) {
         Canvas(Modifier.fillMaxSize()) {
-            drawCircle(Brush.radialGradient(listOf(Color(0x443D6FFF), Color.Transparent), Offset(size.width * .85f, size.height * .12f), size.width * .78f), size.width * .78f, Offset(size.width * .85f, size.height * .12f))
-            drawCircle(Brush.radialGradient(listOf(Color(0x339B70FF), Color.Transparent), Offset(size.width * .08f, size.height * .72f), size.width * .62f), size.width * .62f, Offset(size.width * .08f, size.height * .72f))
+            drawCircle(Brush.radialGradient(listOf(NextCutPalette.Lime.copy(alpha = 0.16f), Color.Transparent), Offset(size.width * .85f, size.height * .12f), size.width * .78f), size.width * .78f, Offset(size.width * .85f, size.height * .12f))
+            drawCircle(Brush.radialGradient(listOf(NextCutPalette.Lime.copy(alpha = 0.12f), Color.Transparent), Offset(size.width * .08f, size.height * .72f), size.width * .62f), size.width * .62f, Offset(size.width * .08f, size.height * .72f))
         }
         LazyColumn(Modifier.fillMaxSize().padding(horizontal = 22.dp), contentPadding = PaddingValues(top = 22.dp, bottom = 28.dp), verticalArrangement = Arrangement.spacedBy(18.dp)) {
             item {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text("NEXT CUT", color = Color.White, fontWeight = FontWeight.Black, letterSpacing = 2.4.sp, fontSize = 16.sp)
                     Spacer(Modifier.weight(1f))
-                    Box(Modifier.clip(CircleShape).background(Color(0x225D8CFF)).border(1.dp, Color(0x66B78AFF), CircleShape).padding(horizontal = 11.dp, vertical = 7.dp)) {
+                    Box(Modifier.clip(CircleShape).background(NextCutPalette.Lime.copy(alpha = 0.08f)).border(1.dp, NextCutPalette.Lime.copy(alpha = 0.4f), CircleShape).padding(horizontal = 11.dp, vertical = 7.dp)) {
                         Text(if (english) "CLOUD RENDER" else "ক্লাউড রেন্ডার", color = NextCutPalette.Lime, fontSize = 9.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.sp)
                     }
                 }
@@ -699,23 +699,23 @@ private fun RenderProgressOverlay(progress: Int, status: String, english: Boolea
             item {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text(if (english) "Creating your video" else "তোমার ভিডিও তৈরি হচ্ছে", color = Color.White, fontSize = 27.sp, fontWeight = FontWeight.Bold)
-                    Text(if (english) "Your project is rendering on GitHub cloud." else "GitHub ক্লাউডে তোমার ভিডিও রেন্ডার হচ্ছে।", color = Color(0xFF9BAAC4), fontSize = 12.sp)
+                    Text(if (english) "Your project is rendering on GitHub cloud." else "GitHub ক্লাউডে তোমার ভিডিও রেন্ডার হচ্ছে।", color = NextCutPalette.TextSecondary, fontSize = 12.sp)
                 }
             }
             item {
                 Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(28.dp)).background(NextCutPalette.Surface).border(1.dp, Color(0x33FFFFFF), RoundedCornerShape(28.dp)).padding(20.dp), verticalArrangement = Arrangement.spacedBy(15.dp)) {
                     Row(verticalAlignment = Alignment.Bottom) {
                         Text("$safeProgress", color = Color.White, fontSize = 54.sp, fontWeight = FontWeight.ExtraBold, letterSpacing = (-2).sp)
-                        Text("%", color = Color(0xFF8FAEFF), fontSize = 24.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(bottom = 8.dp))
+                        Text("%", color = NextCutPalette.Lime, fontSize = 24.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(bottom = 8.dp))
                         Spacer(Modifier.weight(1f))
-                        Box(Modifier.size(48.dp).clip(CircleShape).background(Color(0x2255E0B5)), contentAlignment = Alignment.Center) {
+                        Box(Modifier.size(48.dp).clip(CircleShape).background(NextCutPalette.Lime.copy(alpha = 0.13f)), contentAlignment = Alignment.Center) {
                             if (safeProgress >= 100) Icon(Icons.Rounded.CheckCircle, null, tint = Mint, modifier = Modifier.size(27.dp))
                             else CircularProgressIndicator(Modifier.size(25.dp), color = ElectricBlue, strokeWidth = 2.5.dp)
                         }
                     }
-                    LinearProgressIndicator(progress = { animatedProgress }, modifier = Modifier.fillMaxWidth().height(9.dp).clip(CircleShape), color = ElectricBlue, trackColor = Color(0x334B5D7A))
-                    Text(status.ifBlank { if (english) "Waiting for GitHub runner…" else "GitHub রেন্ডারারের অপেক্ষায়…" }, color = Color(0xFFB9C7DE), fontSize = 12.sp, lineHeight = 18.sp)
-                    Text(if (english) "LIVE PROGRESS FROM RENDERED FRAMES" else "রেন্ডার হওয়া ফ্রেম থেকে লাইভ অগ্রগতি", color = Color(0xFF7586A5), fontSize = 8.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.1.sp)
+                    LinearProgressIndicator(progress = { animatedProgress }, modifier = Modifier.fillMaxWidth().height(9.dp).clip(CircleShape), color = ElectricBlue, trackColor = NextCutPalette.Border)
+                    Text(status.ifBlank { if (english) "Waiting for GitHub runner…" else "GitHub রেন্ডারারের অপেক্ষায়…" }, color = NextCutPalette.TextSecondary, fontSize = 12.sp, lineHeight = 18.sp)
+                    Text(if (english) "LIVE PROGRESS FROM RENDERED FRAMES" else "রেন্ডার হওয়া ফ্রেম থেকে লাইভ অগ্রগতি", color = NextCutPalette.TextMuted, fontSize = 8.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.1.sp)
                 }
             }
             item {
@@ -725,14 +725,14 @@ private fun RenderProgressOverlay(progress: Int, status: String, english: Boolea
                         val complete = index < phaseIndex
                         val active = index == phaseIndex
                         Row(verticalAlignment = Alignment.CenterVertically) {
-                            Box(Modifier.size(39.dp).clip(RoundedCornerShape(13.dp)).background(if (complete) Color(0x2255E0B5) else if (active) Color(0x335D8CFF) else Color(0x1FFFFFFF)).border(1.dp, if (complete) Color(0x6655E0B5) else if (active) Color(0x66B78AFF) else Color(0x22FFFFFF), RoundedCornerShape(13.dp)), contentAlignment = Alignment.Center) {
+                            Box(Modifier.size(39.dp).clip(RoundedCornerShape(13.dp)).background(if (complete) NextCutPalette.Lime.copy(alpha = 0.13f) else if (active) NextCutPalette.Lime.copy(alpha = 0.2f) else Color(0x1FFFFFFF)).border(1.dp, if (complete) NextCutPalette.Lime.copy(alpha = 0.4f) else if (active) NextCutPalette.Lime.copy(alpha = 0.4f) else Color(0x22FFFFFF), RoundedCornerShape(13.dp)), contentAlignment = Alignment.Center) {
                                 if (complete) Icon(Icons.Rounded.Check, null, tint = Mint, modifier = Modifier.size(19.dp))
-                                else Icon(step.third, null, tint = if (active) Color(0xFF9CB8FF) else Color(0xFF71809A), modifier = Modifier.size(19.dp))
+                                else Icon(step.third, null, tint = if (active) NextCutPalette.Lime else NextCutPalette.TextMuted, modifier = Modifier.size(19.dp))
                             }
                             Spacer(Modifier.width(12.dp))
                             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                                Text(step.second, color = if (complete || active) Color.White else Color(0xFF78869F), fontSize = 13.sp, fontWeight = if (active) FontWeight.Bold else FontWeight.Medium)
-                                Text(if (complete) { if (english) "Completed" else "সম্পন্ন" } else if (active) { if (english) "In progress" else "চলছে" } else { if (english) "Waiting" else "অপেক্ষায়" }, color = if (complete) Mint else if (active) Color(0xFF9CB8FF) else Color(0xFF71809A), fontSize = 9.sp)
+                                Text(step.second, color = if (complete || active) Color.White else NextCutPalette.TextMuted, fontSize = 13.sp, fontWeight = if (active) FontWeight.Bold else FontWeight.Medium)
+                                Text(if (complete) { if (english) "Completed" else "সম্পন্ন" } else if (active) { if (english) "In progress" else "চলছে" } else { if (english) "Waiting" else "অপেক্ষায়" }, color = if (complete) Mint else if (active) NextCutPalette.Lime else NextCutPalette.TextMuted, fontSize = 9.sp)
                             }
                             if (active) CircularProgressIndicator(Modifier.size(17.dp), color = ElectricBlue, strokeWidth = 2.dp)
                         }
@@ -740,7 +740,7 @@ private fun RenderProgressOverlay(progress: Int, status: String, english: Boolea
                 }
             }
             item {
-                Text(if (english) "Keep Next Cut open while your render is running." else "রেন্ডার চলার সময় Next Cut অ্যাপটি খোলা রাখো।", color = Color(0xFF71809A), fontSize = 10.sp)
+                Text(if (english) "Keep Next Cut open while your render is running." else "রেন্ডার চলার সময় Next Cut অ্যাপটি খোলা রাখো।", color = NextCutPalette.TextMuted, fontSize = 10.sp)
             }
         }
     }
@@ -883,7 +883,7 @@ private fun HomePage(
 @Composable
 private fun MiniInfoChip(icon: androidx.compose.ui.graphics.vector.ImageVector, label: String) {
     Row(Modifier.clip(CircleShape).background(Color(0x1CFFFFFF)).padding(horizontal = 10.dp, vertical = 7.dp), verticalAlignment = Alignment.CenterVertically) {
-        Icon(icon, null, tint = Color(0xFFE0C9FF), modifier = Modifier.size(14.dp))
+        Icon(icon, null, tint = NextCutPalette.Lime, modifier = Modifier.size(14.dp))
         Spacer(Modifier.width(5.dp))
         Text(label, fontSize = 10.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
     }
@@ -894,7 +894,7 @@ private fun WorkflowStep(number: String, label: String, icon: androidx.compose.u
     GlassPanel(modifier, radius = 18) {
         Text(number, color = ElectricBlue, fontSize = 10.sp, fontWeight = FontWeight.Bold)
         Spacer(Modifier.height(10.dp))
-        Icon(icon, null, tint = Color(0xFFE0C9FF), modifier = Modifier.size(22.dp))
+        Icon(icon, null, tint = NextCutPalette.Lime, modifier = Modifier.size(22.dp))
         Spacer(Modifier.height(7.dp))
         Text(label, fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
     }
@@ -987,9 +987,9 @@ private fun RenderStatusPage(
                     Text(if (uploadProgress >= 0) "$uploadProgress%" else "…", fontSize = 25.sp, fontWeight = FontWeight.ExtraBold, color = ElectricBlue)
                 }
                 if (uploadProgress >= 0) {
-                    LinearProgressIndicator(progress = { uploadProgress.coerceIn(0, 100) / 100f }, modifier = Modifier.fillMaxWidth().height(8.dp).clip(CircleShape), color = ElectricBlue, trackColor = Color(0x334B5D7A))
+                    LinearProgressIndicator(progress = { uploadProgress.coerceIn(0, 100) / 100f }, modifier = Modifier.fillMaxWidth().height(8.dp).clip(CircleShape), color = ElectricBlue, trackColor = NextCutPalette.Border)
                 } else {
-                    LinearProgressIndicator(modifier = Modifier.fillMaxWidth().height(8.dp).clip(CircleShape), color = ElectricBlue, trackColor = Color(0x334B5D7A))
+                    LinearProgressIndicator(modifier = Modifier.fillMaxWidth().height(8.dp).clip(CircleShape), color = ElectricBlue, trackColor = NextCutPalette.Border)
                 }
                 Text(
                     if (totalLabel != null) "$uploadedLabel MB / $totalLabel MB" else if (english) "$uploadedLabel MB uploaded · total size unavailable" else "$uploadedLabel MB আপলোড হয়েছে · মোট সাইজ পাওয়া যায়নি",
@@ -1007,7 +1007,7 @@ private fun RenderStatusPage(
                     if (rendering) CircularProgressIndicator(Modifier.size(34.dp), color = ElectricBlue, strokeWidth = 3.dp)
                     else Icon(if (workState == "SUCCEEDED") Icons.Rounded.CheckCircle else if (workState == "FAILED") Icons.Rounded.ErrorOutline else Icons.Rounded.CloudQueue, null, tint = if (workState == "SUCCEEDED") Mint else ElectricBlue, modifier = Modifier.size(38.dp))
                 }
-                LinearProgressIndicator(progress = { safeProgress / 100f }, modifier = Modifier.fillMaxWidth().height(9.dp).clip(CircleShape), color = if (workState == "FAILED") Color(0xFFFF7D8B) else ElectricBlue, trackColor = Color(0x334B5D7A))
+                LinearProgressIndicator(progress = { safeProgress / 100f }, modifier = Modifier.fillMaxWidth().height(9.dp).clip(CircleShape), color = if (workState == "FAILED") Color(0xFFFF7D8B) else ElectricBlue, trackColor = NextCutPalette.Border)
                 Spacer(Modifier.height(10.dp))
                 Text(status ?: if (english) "No render has been started yet." else "এখনো কোনো রেন্ডার শুরু করা হয়নি।", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 12.sp, lineHeight = 18.sp)
                 Text("WORK STATE · $workState", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 9.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.sp)
@@ -1166,7 +1166,7 @@ private fun SettingsPage(
                     if (githubCode != null) {
                         Spacer(Modifier.height(10.dp))
                         Text(if (english) "Your one-time code" else "তোমার একবার ব্যবহারযোগ্য কোড", fontSize = 10.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                        Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(13.dp)).background(Color(0x18A879E8)).padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(13.dp)).background(NextCutPalette.Lime.copy(alpha = 0.1f)).padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
                             Text(githubCode, modifier = Modifier.weight(1f), fontSize = 22.sp, fontWeight = FontWeight.ExtraBold, letterSpacing = 3.sp)
                             TextButton(onClick = { onCopyCode(githubCode) }) { Text(if (english) "COPY" else "কপি") }
                         }
