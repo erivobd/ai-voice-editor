@@ -26,9 +26,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.scale
-import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.rotate
 import androidx.compose.ui.text.font.FontWeight
@@ -44,7 +42,6 @@ import kotlin.math.sin
 
 private val SuccessMint = NextCutPalette.Lime
 private val SuccessBlue = NextCutPalette.Lime
-private val SuccessViolet = NextCutPalette.Lime
 private val RenderNight = NextCutPalette.Background
 
 /** Show only after the render job reports success. Supply previewUri when the rendered MP4 is available locally. */
@@ -106,7 +103,7 @@ fun RenderCompleteScreen(
                         Icon(Icons.Rounded.Check, null, tint = SuccessMint, modifier = Modifier.size(48.dp))
                     }
                     Text("Render Complete!", color = Color.White, fontSize = 25.sp, fontWeight = FontWeight.Bold)
-                    Text("Your video is ready to watch", color = Color(0xFF9AA7C0), fontSize = 12.sp)
+                    Text("Your video is ready to watch", color = NextCutPalette.TextSecondary, fontSize = 12.sp)
                 }
             }
 
@@ -185,17 +182,9 @@ private fun RenderMetaCard(label: String, value: String, modifier: Modifier = Mo
         modifier.clip(RoundedCornerShape(13.dp)).background(Color(0x1FFFFFFF))
             .border(1.dp, Color(0x20FFFFFF), RoundedCornerShape(13.dp)).padding(horizontal = 10.dp, vertical = 9.dp)
     ) {
-        Text(label, color = Color(0xFF8795AE), fontSize = 8.sp, letterSpacing = .8.sp)
+        Text(label, color = NextCutPalette.TextMuted, fontSize = 8.sp, letterSpacing = .8.sp)
         Spacer(Modifier.height(4.dp))
         Text(value, color = valueColor, fontSize = 11.sp, fontWeight = FontWeight.Bold)
-    }
-}
-
-@Composable
-private fun RenderAmbientGlow() {
-    Canvas(Modifier.fillMaxSize()) {
-        drawCircle(Brush.radialGradient(listOf(Color(0x443B68D8), Color.Transparent), Offset(size.width * .86f, size.height * .12f), size.width * .72f), size.width * .72f, Offset(size.width * .86f, size.height * .12f))
-        drawCircle(Brush.radialGradient(listOf(Color(0x33965BEA), Color.Transparent), Offset(size.width * .1f, size.height * .68f), size.width * .65f), size.width * .65f, Offset(size.width * .1f, size.height * .68f))
     }
 }
 
