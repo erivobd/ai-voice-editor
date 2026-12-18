@@ -108,7 +108,10 @@ jobs:
           COMP="$(python3 -c 'import json;print(json.load(open("/tmp/nextcut-project-info"))["compositionId"])')"
           OUT="$(python3 -c 'import json;print(json.load(open("/tmp/nextcut-project-info"))["output"])')"
           export PROJECT_ROOT ENTRY COMP OUT
-          node scripts/nextcut-distributed-render.mjs worker
+          cp "$GITHUB_WORKSPACE/scripts/nextcut-distributed-render.mjs" "$PROJECT_ROOT/.nextcut-distributed-render.mjs"
+          cd "$PROJECT_ROOT"
+          node .nextcut-distributed-render.mjs worker
+          rm -f .nextcut-distributed-render.mjs
       - name: Upload rendered video and audio chunk
         if: success()
         uses: actions/upload-artifact@v4
@@ -172,7 +175,10 @@ jobs:
           COMP="$(python3 -c 'import json;print(json.load(open("/tmp/nextcut-project-info"))["compositionId"])')"
           OUT="$(python3 -c 'import json;print(json.load(open("/tmp/nextcut-project-info"))["output"])')"
           export PROJECT_ROOT ENTRY COMP OUT
-          node scripts/nextcut-distributed-render.mjs combine
+          cp "$GITHUB_WORKSPACE/scripts/nextcut-distributed-render.mjs" "$PROJECT_ROOT/.nextcut-distributed-render.mjs"
+          cd "$PROJECT_ROOT"
+          node .nextcut-distributed-render.mjs combine
+          rm -f .nextcut-distributed-render.mjs
           test -s "$GITHUB_WORKSPACE/$OUT"
       - name: Publish final MP4 as Release asset
         id: release
