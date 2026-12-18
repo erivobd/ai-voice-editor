@@ -309,7 +309,7 @@ private fun NextCutApp(context: Context, onDownloadUpdate: (AppReleaseUpdate) ->
                             english, dark, zipName, validation, validating,
                             githubConnected = githubConnected, rendering = rendering,
                             renderStatus = renderStatus, renderProgress = renderProgress,
-                            renderedFile = renderedFile,
+                            renderedFile = previewUrl,
                             onStartRender = {
                                 val uri = zipUri
                                 val token = GitHubDeviceAuth.getToken(context)
