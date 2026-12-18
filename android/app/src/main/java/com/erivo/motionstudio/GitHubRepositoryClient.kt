@@ -28,9 +28,12 @@ object GitHubRepositoryClient {
     private const val OWNER = "erivobd"
     private const val REPO = "ai-voice-editor"
     private const val API = "https://api.github.com"
-    private const val CHUNK_SIZE = 16 * 1024 * 1024
-    private const val MAX_CHUNKS = 32
-    private const val UPLOAD_PARALLELISM = 3
+    // 8 MiB balances request count, mobile memory and GitHub API request size.
+    // Two concurrent uploads provide throughput without flooding GitHub's API.
+    private const val CHUNK_SIZE = 8 * 1024 * 1024
+    private const val MAX_CHUNKS = 64
+    private const val UPLOAD_PARALLELISM = 2
+    private const val MAX_UPLOAD_BYTES = 500L * 1024L * 1024L
     private val http = OkHttpClient.Builder()
         .connectTimeout(60, java.util.concurrent.TimeUnit.SECONDS)
         // ZIP upload and large MP4 artifact downloads must survive slow mobile networks.
@@ -62,13 +65,19 @@ object GitHubRepositoryClient {
                 http.newCall(req).execute().use { response ->
                     val text = response.body?.string().orEmpty()
                     if (response.isSuccessful) return if (text.isBlank()) JSONObject() else JSONObject(text)
+                    val message = errorMessage(text)
+                    val rateLimited = response.code == 403 &&
+                        (message.contains("rate limit", true) || message.contains("secondary rate", true))
                     val retryable = response.code == 408 || response.code == 429 || response.code in 500..599 ||
-                        (response.code == 403 && (text.contains("timeout", true) || text.contains("secondary rate", true)))
-                    val error = IllegalStateException("GitHub API ${response.code} [$method ${url.substringAfter("/repos/").take(120)}]: ${errorMessage(text)}")
+                        (response.code == 403 && (rateLimited || message.contains("timeout", true)))
+                    val error = IllegalStateException("GitHub API ${response.code} [$method ${url.substringAfter("/repos/").take(120)}]: $message")
                     if (!retryable || attempt == 4) throw error
                     last = error
                     val retryAfter = response.header("Retry-After")?.toLongOrNull()
-                    Thread.sleep(((retryAfter ?: (2L shl attempt)).coerceAtMost(30L)) * 1000L)
+                    val resetAt = response.header("X-RateLimit-Reset")?.toLongOrNull()
+                    val resetWait = resetAt?.let { (it - System.currentTimeMillis() / 1000L + 1L).coerceAtLeast(1L) }
+                    val waitSeconds = (retryAfter ?: if (rateLimited) (resetWait ?: 30L) else (2L shl attempt)).coerceIn(1L, 120L)
+                    Thread.sleep(waitSeconds * 1000L)
                 }
             } catch (e: Exception) {
                 if (e is IllegalStateException && e.message?.startsWith("GitHub API") == true) throw e
@@ -190,6 +199,7 @@ object GitHubRepositoryClient {
                 if (cursor.moveToFirst() && !cursor.isNull(0)) cursor.getLong(0).takeIf { it > 0L } ?: -1L else -1L
             } ?: -1L
         } catch (_: Exception) { -1L }
+        if (totalSize > MAX_UPLOAD_BYTES) error("ZIP exceeds the 500 MiB upload limit.")
         val input = context.contentResolver.openInputStream(uri) ?: error("Cannot open selected ZIP.")
         var chunkCount = 0
         var totalBytes = 0L
@@ -211,7 +221,7 @@ object GitHubRepositoryClient {
                     if (used == 0) {
                         finished = true
                     } else {
-                        if (chunkCount + batch.size >= MAX_CHUNKS) error("ZIP exceeds the 500 MB upload limit.")
+                        if (chunkCount + batch.size >= MAX_CHUNKS) error("ZIP exceeds the 500 MiB upload limit.")
                         val bytes = if (used == buffer.size) buffer else buffer.copyOf(used)
                         digest.update(bytes)
                         batch.add("chunk-%03d.part".format(chunkCount + batch.size) to bytes)
