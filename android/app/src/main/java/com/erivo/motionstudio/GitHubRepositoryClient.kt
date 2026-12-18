@@ -247,9 +247,9 @@ object GitHubRepositoryClient {
         context: Context,
         uri: Uri,
         token: String,
+        maxParallel: Int = 5,
         onJobId: (String) -> Unit,
-        onProgress: (Long, Long) -> Unit,
-        maxParallel: Int = 5
+        onProgress: (Long, Long) -> Unit
     ): String = withContext(Dispatchers.IO) {
         val jobId = "job-" + UUID.randomUUID().toString().replace("-", "").take(16)
         onJobId(jobId)
