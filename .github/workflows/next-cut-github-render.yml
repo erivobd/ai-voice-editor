@@ -1,6 +1,8 @@
 name: Next Cut Five-Runner Distributed Render
 on:
   push:
+    branches:
+      - main
     paths:
       - ".nextcut/jobs/**/job.json"
 permissions:
