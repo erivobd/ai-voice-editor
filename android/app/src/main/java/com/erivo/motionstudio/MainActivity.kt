@@ -65,6 +65,7 @@ import androidx.media3.ui.PlayerView
 import coil.compose.AsyncImage
 import androidx.compose.ui.layout.ContentScale
 import androidx.datastore.preferences.core.booleanPreferencesKey
+import androidx.datastore.preferences.core.intPreferencesKey
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.preferencesDataStore
 import androidx.work.ExistingWorkPolicy
@@ -83,6 +84,7 @@ import java.util.zip.ZipFile
 private val Context.settingsStore by preferencesDataStore(name = "next_cut_settings")
 private val KEY_DARK = booleanPreferencesKey("dark_theme")
 private val KEY_ENGLISH = booleanPreferencesKey("english_language")
+private val KEY_PARALLEL_JOBS = intPreferencesKey("parallel_jobs")
 private val ElectricBlue = NextCutPalette.Lime
 private val Violet = NextCutPalette.Lime
 private val Mint = NextCutPalette.Lime
@@ -212,6 +214,7 @@ private fun NextCutApp(context: Context, onDownloadUpdate: (AppReleaseUpdate) ->
     val previewUrl = renderWork?.outputData?.getString("preview_url")
     val dark = true
     val english = prefs?.get(KEY_ENGLISH) ?: false
+    val parallelJobs = (prefs?.get(KEY_PARALLEL_JOBS) ?: 5).coerceIn(1, 5)
 
     suspend fun checkForUpdates(showUpToDate: Boolean) {
         checkingUpdate = true
@@ -346,7 +349,10 @@ private fun NextCutApp(context: Context, onDownloadUpdate: (AppReleaseUpdate) ->
                                     page = 2
                                 } else {
                                     val request = OneTimeWorkRequestBuilder<NextCutRenderWorker>()
-                                        .setInputData(workDataOf(NextCutRenderWorker.KEY_ZIP_URI to uri.toString()))
+                                        .setInputData(workDataOf(
+                                            NextCutRenderWorker.KEY_ZIP_URI to uri.toString(),
+                                            NextCutRenderWorker.KEY_PARALLEL_JOBS to parallelJobs
+                                        ))
                                         .addTag(NextCutRenderWorker.TAG)
                                         .build()
                                     scope.launch {
@@ -413,6 +419,8 @@ private fun NextCutApp(context: Context, onDownloadUpdate: (AppReleaseUpdate) ->
                         }
                         else -> SettingsPage(
                             english, dark, checkingUpdate, updateError,
+                            parallelJobs = parallelJobs,
+                            onParallelJobs = { value -> scope.launch { context.settingsStore.edit { it[KEY_PARALLEL_JOBS] = value.coerceIn(1, 5) } } },
                             onCheckUpdates = { scope.launch { checkForUpdates(showUpToDate = true) } },
                             onLanguage = { value -> scope.launch { context.settingsStore.edit { it[KEY_ENGLISH] = value } } },
                             onTheme = { },
@@ -1407,6 +1415,7 @@ private fun GeminiPromptPage(english: Boolean, onCopy: () -> Unit) {
 private fun SettingsPage(
     english: Boolean, dark: Boolean, checkingUpdate: Boolean, updateMessage: String?,
     onCheckUpdates: () -> Unit, onLanguage: (Boolean) -> Unit, onTheme: (Boolean) -> Unit,
+    parallelJobs: Int, onParallelJobs: (Int) -> Unit,
     githubConnected: Boolean, githubBusy: Boolean, githubCode: String?, githubMessage: String?,
     onConnectGitHub: () -> Unit, onDisconnectGitHub: () -> Unit, onCopyCode: (String) -> Unit
 ) {
@@ -1429,6 +1438,23 @@ private fun SettingsPage(
                     Switch(checked = english, onCheckedChange = onLanguage, colors = SwitchDefaults.colors(checkedThumbColor = NextCutPalette.Background, checkedTrackColor = NextCutPalette.Lime))
                 }
                 HorizontalDivider(color = NextCutPalette.Border, modifier = Modifier.padding(vertical = 8.dp))
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Icon(Icons.Rounded.Speed, null, tint = NextCutPalette.Lime)
+                    Spacer(Modifier.width(12.dp))
+                    Column(Modifier.weight(1f)) {
+                        Text(if (english) "Parallel render jobs" else "একসঙ্গে Render Job", fontWeight = FontWeight.SemiBold, fontSize = 14.sp)
+                        Text(if (english) "$parallelJobs of 5 runners at once" else "একসঙ্গে $parallelJobsটি Runner চলবে", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 10.sp)
+                    }
+                    Text("$parallelJobs/5", color = NextCutPalette.Lime, fontWeight = FontWeight.Bold, fontSize = 14.sp)
+                }
+                Slider(
+                    value = parallelJobs.toFloat(),
+                    onValueChange = { onParallelJobs(it.toInt().coerceIn(1, 5)) },
+                    valueRange = 1f..5f,
+                    steps = 3,
+                    colors = SliderDefaults.colors(thumbColor = NextCutPalette.Lime, activeTrackColor = NextCutPalette.Lime, inactiveTrackColor = NextCutPalette.Border)
+                )
+                Text(if (english) "Higher values use more cloud runners at the same time." else "বেশি সংখ্যা দিলে একসঙ্গে বেশি Cloud Runner কাজ করবে।", color = NextCutPalette.TextMuted, fontSize = 9.sp, lineHeight = 14.sp)
             }
         }
         item {
