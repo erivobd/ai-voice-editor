@@ -38,28 +38,41 @@ jobs:
           DIR="$(dirname "$FILE")"
           echo "dir=$DIR" >> "$GITHUB_OUTPUT"
           echo "manifest=$FILE" >> "$GITHUB_OUTPUT"
-      - name: Reassemble and verify ZIP
+      - name: Reassemble or download and verify ZIP
         env:
           JOB_DIR: ${{ steps.job.outputs.dir }}
           MANIFEST: ${{ steps.job.outputs.manifest }}
+          GH_TOKEN: ${{ github.token }}
         run: |
+          set -euo pipefail
           python3 - <<'PY'
-          import hashlib,json,os,pathlib
+          import hashlib,json,os,pathlib,subprocess
           d=pathlib.Path(os.environ["JOB_DIR"])
           m=json.loads(pathlib.Path(os.environ["MANIFEST"]).read_text())
-          n=int(m["chunkCount"])
-          if n<1 or n>30: raise SystemExit("Invalid ZIP chunk count")
           out=pathlib.Path("/tmp/next-cut-project.zip")
-          h=hashlib.sha256()
-          with out.open("wb") as w:
-            for i in range(n):
-              p=d/f"chunk-{i:03d}.part"
-              if not p.is_file(): raise SystemExit(f"Missing ZIP chunk {i}")
-              b=p.read_bytes()
-              if w.tell()+len(b)>500*1024*1024: raise SystemExit("ZIP exceeds 500 MB")
-              h.update(b); w.write(b)
-          if h.hexdigest()!=m["sha256"]: raise SystemExit("ZIP SHA-256 mismatch")
-          print("Source ZIP verified")
+          if m.get("uploadMode")=="release_asset":
+            url=m.get("sourceAssetUrl","")
+            if not url.startswith("https://github.com/"):
+              raise SystemExit("Invalid source asset URL")
+            subprocess.run([
+              "curl","--fail","--location","--silent","--show-error",
+              "--retry","3","--retry-all-errors",
+              "-H","Authorization: Bearer "+os.environ["GH_TOKEN"],
+              url,"-o",str(out)
+            ],check=True,timeout=900)
+          else:
+            n=int(m.get("chunkCount",0))
+            if n<1 or n>64: raise SystemExit(f"Invalid ZIP chunk count: {n}")
+            with out.open("wb") as target:
+              for i in range(n):
+                p=d/f"chunk-{i:03d}.part"
+                if not p.is_file(): raise SystemExit(f"Missing ZIP chunk {i}")
+                target.write(p.read_bytes())
+          if out.stat().st_size<=0 or out.stat().st_size>500*1024*1024:
+            raise SystemExit("ZIP is empty or exceeds 500 MB")
+          actual=hashlib.sha256(out.read_bytes()).hexdigest()
+          if actual!=m.get("sha256"): raise SystemExit("ZIP SHA-256 mismatch")
+          print(f"Source ZIP verified ({out.stat().st_size} bytes)")
           PY
       - name: Validate project
         run: python3 scripts/validate_remotion_zip.py /tmp/next-cut-project.zip /tmp/next-cut-project
