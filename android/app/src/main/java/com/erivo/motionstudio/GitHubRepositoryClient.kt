@@ -118,11 +118,15 @@ object GitHubRepositoryClient {
         val found = mutableMapOf<String, ByteArray>()
         val stream = context.contentResolver.openInputStream(uri) ?: error("Cannot open selected ZIP.")
         ZipInputStream(BufferedInputStream(stream)).use { zip ->
+            var scannedEntries = 0
             while (true) {
                 val entry = zip.nextEntry ?: break
+                scannedEntries++
                 if (!entry.isDirectory) {
                     val name = entry.name.replace('\\', '/')
                     val base = name.substringAfterLast('/')
+                    // Read the dependency files near the archive root, not the large media payload.
+                    if (found.containsKey("package.json") && base != "package-lock.json") break
                     if (base in setOf("package.json", "package-lock.json")) {
                         if (base in found) error("ZIP contains more than one $base; keep one project root.")
                         val out = java.io.ByteArrayOutputStream()
@@ -137,6 +141,8 @@ object GitHubRepositoryClient {
                     }
                 }
                 zip.closeEntry()
+                if (found.containsKey("package.json") && found.containsKey("package-lock.json")) break
+                if (scannedEntries >= 8 && found.containsKey("package.json")) break
             }
         }
         val packageBytes = found["package.json"] ?: error("ZIP must contain package.json.")
