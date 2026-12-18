@@ -355,14 +355,20 @@ private fun NextCutApp(context: Context, onDownloadUpdate: (AppReleaseUpdate) ->
                             english, rendering, renderProgress, renderStatus, renderedFile, renderWork?.state?.name ?: "IDLE",
                             renderPhase, uploadProgress, uploadedBytes, uploadTotalBytes,
                             onSaveRenderedFile = { path ->
-                                scope.launch {
-                                    val saved = withContext(Dispatchers.IO) { saveRenderedVideoToGallery(context, path) }
-                                    Toast.makeText(context, if (saved) {
-                                        if (english) "MP4 saved to Movies/Next Cut." else "MP4 Movies/Next Cut ফোল্ডারে সেভ হয়েছে।"
-                                    } else {
-                                        if (english) "Could not save MP4. Please try again." else "MP4 সেভ করা যায়নি। আবার চেষ্টা করো।"
-                                    }, Toast.LENGTH_LONG).show()
-                                }
+                                val request = OneTimeWorkRequestBuilder<SaveRenderedVideoWorker>()
+                                    .setInputData(workDataOf(SaveRenderedVideoWorker.KEY_FILE_PATH to path))
+                                    .addTag("nextcut-mp4-download")
+                                    .build()
+                                WorkManager.getInstance(context).enqueueUniqueWork(
+                                    SaveRenderedVideoWorker.UNIQUE_WORK_NAME,
+                                    ExistingWorkPolicy.KEEP,
+                                    request
+                                )
+                                Toast.makeText(
+                                    context,
+                                    if (english) "MP4 download started. It will continue in the background." else "MP4 ডাউনলোড শুরু হয়েছে। অ্যাপ বন্ধ করলেও চলবে।",
+                                    Toast.LENGTH_LONG
+                                ).show()
                             }
                         )
                         3 -> GeminiPromptPage(english) {
