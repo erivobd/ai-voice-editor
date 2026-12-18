@@ -87,7 +87,8 @@ class NextCutRenderWorker(
                         val percent = parts.getOrNull(1)?.toIntOrNull()?.coerceIn(0, 99) ?: 0
                         val phase = parts.getOrNull(2).orEmpty()
                         val detail = parts.getOrNull(3).orEmpty()
-                        publishState(percent, detail.ifBlank { phase }, phase)
+                        val runnerProgress = parts.getOrNull(4).orEmpty()
+                        publishState(percent, detail.ifBlank { phase }, phase, runnerProgress = runnerProgress)
                         setForeground(foregroundInfo("$phase · $detail", percent, false))
                     } else {
                         publishState(0, message, "Queued")
@@ -128,7 +129,8 @@ class NextCutRenderWorker(
         uploadPercent: Int = -1,
         uploadedBytes: Long = 0L,
         totalBytes: Long = -1L,
-        jobId: String? = null
+        jobId: String? = null,
+        runnerProgress: String = ""
     ) {
         setProgress(workDataOf(
             "progress" to percent.coerceIn(0, 100),
@@ -137,7 +139,8 @@ class NextCutRenderWorker(
             "upload_percent" to uploadPercent.coerceIn(-1, 100),
             "uploaded_bytes" to uploadedBytes.coerceAtLeast(0L),
             "total_bytes" to totalBytes,
-            "job_id" to (jobId ?: "")
+            "job_id" to (jobId ?: ""),
+            "runner_progress" to runnerProgress.take(4000)
         ))
     }
 
