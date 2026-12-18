@@ -253,6 +253,14 @@ jobs:
           node .nextcut-distributed-render.mjs combine
           rm -f .nextcut-distributed-render.mjs
           test -s "$GITHUB_WORKSPACE/$OUT"
+      - name: Create YouTube-style preview thumbnail
+        if: steps.combine.outcome == 'success'
+        continue-on-error: true
+        run: |
+          set -euo pipefail
+          PROJECT_ROOT="$(python3 -c 'import json;print(json.load(open("/tmp/next-cut-project-info"))["projectRoot"])')"
+          OUT="$(python3 -c 'import json;print(json.load(open("/tmp/next-cut-project-info"))["output"])')"
+          ffmpeg -y -ss 1 -i "$GITHUB_WORKSPACE/$OUT" -frames:v 1 -vf "scale=640:-2" "$GITHUB_WORKSPACE/documentary-preview.jpg"
       - name: Publish final MP4 as Release asset
         id: release
         if: steps.combine.outcome == 'success'
@@ -261,7 +269,9 @@ jobs:
           tag_name: render-${{ github.run_number }}
           name: Next Cut Render #${{ github.run_number }}
           body: "Rendered with five parallel frame runners."
-          files: ${{ github.workspace }}/*.mp4
+          files: |
+            ${{ github.workspace }}/*.mp4
+            ${{ github.workspace }}/documentary-preview.jpg
           prerelease: true
           draft: false
           fail_on_unmatched_files: true
