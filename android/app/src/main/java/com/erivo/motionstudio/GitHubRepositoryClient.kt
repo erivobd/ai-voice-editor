@@ -174,7 +174,7 @@ object GitHubRepositoryClient {
         val prepareEntries = org.json.JSONArray().put(JSONObject()
             .put("path", ".nextcut/jobs/$jobId/prepare.json")
             .put("mode", "100644").put("type", "blob").put("sha", prepareSha))
-        commitJob(token, jobId, prepareEntries)
+        val prepareCommitSha = commitJob(token, jobId, prepareEntries)
         val totalSize = try {
             context.contentResolver.query(uri, arrayOf(OpenableColumns.SIZE), null, null, null)?.use { cursor ->
                 if (cursor.moveToFirst() && !cursor.isNull(0)) cursor.getLong(0).takeIf { it > 0L } ?: -1L else -1L
@@ -224,9 +224,10 @@ object GitHubRepositoryClient {
             .put("mode", "100644")
             .put("type", "blob")
             .put("sha", manifestSha))
-        val commitSha = commitJob(token, jobId, entries)
+        // Track the early preparation workflow run, not the later ZIP-complete commit.
+        commitJob(token, jobId, entries)
         onProgress(totalBytes, totalSize)
-        "$jobId@$commitSha"
+        "$jobId@$prepareCommitSha"
     }
 
     suspend fun waitForRender(token: String, submittedJob: String, onStatus: (String) -> Unit): NextCutRenderRun =
