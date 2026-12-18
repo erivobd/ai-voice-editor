@@ -497,7 +497,8 @@ object GitHubRepositoryClient {
                 val conclusion = result.optString("conclusion")
                 val progress = readRenderProgress(token, jobId)
                 if (progress != null) {
-                    onStatus("PROGRESS|" + progress.optInt("percent", 0) + "|" + progress.optString("phase") + "|" + progress.optString("message"))
+                    val runners = progress.optJSONArray("runners") ?: org.json.JSONArray()
+                    onStatus("PROGRESS|" + progress.optInt("percent", 0) + "|" + progress.optString("phase") + "|" + progress.optString("message") + "|" + runners.toString())
                 } else {
                     onStatus(when (status) {
                         "queued" -> "Render queued…"
