@@ -5,6 +5,7 @@ import android.app.NotificationManager
 import android.content.ContentValues
 import android.content.Context
 import android.content.pm.ServiceInfo
+import android.net.Uri
 import android.os.Build
 import android.provider.MediaStore
 import androidx.core.app.NotificationCompat
@@ -12,11 +13,11 @@ import androidx.work.CoroutineWorker
 import androidx.work.ForegroundInfo
 import androidx.work.WorkerParameters
 import androidx.work.workDataOf
-import java.io.BufferedInputStream
-import java.io.BufferedOutputStream
-import java.io.File
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import okhttp3.OkHttpClient
+import okhttp3.Request
+import java.util.concurrent.TimeUnit
 
 class SaveRenderedVideoWorker(
     appContext: Context,
@@ -25,23 +26,27 @@ class SaveRenderedVideoWorker(
 
     companion object {
         const val UNIQUE_WORK_NAME = "nextcut-save-rendered-video"
-        const val KEY_FILE_PATH = "file_path"
+        const val KEY_DOWNLOAD_URL = "download_url"
         private const val CHANNEL_ID = "nextcut_download_v1"
         private const val NOTIFICATION_ID = 7402
     }
 
-    override suspend fun doWork(): Result = withContext(Dispatchers.IO) {
-        val path = inputData.getString(KEY_FILE_PATH)
-            ?: return@withContext Result.failure(workDataOf("status" to "Rendered MP4 path is missing."))
-        val source = File(path)
-        if (!source.isFile || source.length() <= 0L) {
-            return@withContext Result.failure(workDataOf("status" to "Rendered MP4 was not found. Please render again."))
-        }
+    private val http = OkHttpClient.Builder()
+        .connectTimeout(60, TimeUnit.SECONDS)
+        .readTimeout(900, TimeUnit.SECONDS)
+        .callTimeout(1200, TimeUnit.SECONDS)
+        .retryOnConnectionFailure(true)
+        .build()
 
-        var destination: android.net.Uri? = null
+    override suspend fun doWork(): Result = withContext(Dispatchers.IO) {
+        val downloadUrl = inputData.getString(KEY_DOWNLOAD_URL)
+            ?.takeIf { it.startsWith("https://github.com/") }
+            ?: return@withContext Result.failure(workDataOf("status" to "Secure MP4 download URL is missing."))
+
+        var destination: Uri? = null
         try {
             createNotificationChannel()
-            setForeground(foregroundInfo("Saving MP4 to Movies/Next Cut…", 0, false))
+            setForeground(foregroundInfo("Downloading MP4 to Movies/Next Cut…", 0, false))
 
             val values = ContentValues().apply {
                 put(MediaStore.Video.Media.DISPLAY_NAME, "NextCut-${System.currentTimeMillis()}.mp4")
@@ -55,31 +60,48 @@ class SaveRenderedVideoWorker(
                 MediaStore.Video.Media.EXTERNAL_CONTENT_URI, values
             ) ?: error("Android could not create the MP4 file.")
 
-            val total = source.length()
-            var copied = 0L
-            BufferedInputStream(source.inputStream(), 1024 * 1024).use { input ->
-                val outputStream = applicationContext.contentResolver.openOutputStream(destination!!, "w")
-                    ?: error("Android could not open the MP4 destination.")
-                BufferedOutputStream(outputStream, 1024 * 1024).use { output ->
-                    val buffer = ByteArray(1024 * 1024)
-                    var lastUpdate = 0L
-                    while (true) {
-                        if (isStopped) error("Download was stopped.")
-                        val count = input.read(buffer)
-                        if (count < 0) break
-                        output.write(buffer, 0, count)
-                        copied += count
-                        if (copied - lastUpdate >= 2L * 1024 * 1024 || copied >= total) {
-                            val percent = (copied * 100L / total).toInt().coerceIn(0, 100)
-                            setProgress(workDataOf("progress" to percent, "copied_bytes" to copied, "total_bytes" to total))
-                            setForeground(foregroundInfo("Saving MP4… $percent%", percent, false))
-                            lastUpdate = copied
+            val request = Request.Builder()
+                .url(downloadUrl)
+                .header("Accept", "application/octet-stream")
+                .header("User-Agent", "NextCut-Android")
+                .get()
+                .build()
+
+            http.newCall(request).execute().use { response ->
+                if (!response.isSuccessful) error("MP4 download failed (${response.code}).")
+                val body = response.body ?: error("The MP4 download returned an empty response.")
+                val total = body.contentLength()
+                var copied = 0L
+                body.byteStream().use { input ->
+                    val outputStream = applicationContext.contentResolver.openOutputStream(destination!!, "w")
+                        ?: error("Android could not open the MP4 destination.")
+                    outputStream.buffered(256 * 1024).use { output ->
+                        val buffer = ByteArray(256 * 1024)
+                        var lastUpdate = 0L
+                        while (true) {
+                            if (isStopped) error("Download was stopped.")
+                            val count = input.read(buffer)
+                            if (count < 0) break
+                            output.write(buffer, 0, count)
+                            copied += count
+                            if (copied - lastUpdate >= 1024L * 1024L || (total > 0L && copied >= total)) {
+                                val percent = if (total > 0L) (copied * 100L / total).toInt().coerceIn(0, 100) else 0
+                                setProgress(workDataOf("progress" to percent, "copied_bytes" to copied, "total_bytes" to total))
+                                setForeground(foregroundInfo(
+                                    if (total > 0L) "Downloading MP4… $percent%" else "Downloading MP4… ${copied / (1024 * 1024)} MB",
+                                    percent, false
+                                ))
+                                lastUpdate = copied
+                            }
                         }
+                        output.flush()
                     }
-                    output.flush()
+                }
+                if (copied <= 0L || (total > 0L && copied != total)) {
+                    error("MP4 download was incomplete. Please retry.")
                 }
             }
-            if (copied != total) error("MP4 save was incomplete. Please retry.")
+
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
                 val ready = ContentValues().apply { put(MediaStore.Video.Media.IS_PENDING, 0) }
                 applicationContext.contentResolver.update(destination!!, ready, null, null)
@@ -92,8 +114,8 @@ class SaveRenderedVideoWorker(
             ))
         } catch (error: Exception) {
             destination?.let { runCatching { applicationContext.contentResolver.delete(it, null, null) } }
-            val message = error.message ?: "Could not save MP4."
-            setForeground(foregroundInfo("MP4 save failed: $message", 0, true))
+            val message = error.message ?: "Could not download MP4."
+            setForeground(foregroundInfo("MP4 download failed: $message", 0, true))
             Result.failure(workDataOf("status" to message))
         }
     }
@@ -103,7 +125,7 @@ class SaveRenderedVideoWorker(
             val manager = applicationContext.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
             manager.createNotificationChannel(
                 NotificationChannel(CHANNEL_ID, "Next Cut video downloads", NotificationManager.IMPORTANCE_LOW).apply {
-                    description = "Shows MP4 saving progress"
+                    description = "Shows MP4 download progress"
                 }
             )
         }
@@ -117,7 +139,7 @@ class SaveRenderedVideoWorker(
             .setOngoing(!finished)
             .setOnlyAlertOnce(true)
             .setCategory(NotificationCompat.CATEGORY_PROGRESS)
-            .setProgress(100, progress.coerceIn(0, 100), false)
+            .setProgress(100, progress.coerceIn(0, 100), !finished && progress == 0)
             .build()
         return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
             ForegroundInfo(NOTIFICATION_ID, notification, ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC)

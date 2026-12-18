@@ -114,6 +114,56 @@ object GitHubRepositoryClient {
         )
     }
 
+    private fun readPrepareMetadata(context: Context, uri: Uri): JSONObject {
+        val found = mutableMapOf<String, ByteArray>()
+        val stream = context.contentResolver.openInputStream(uri) ?: error("Cannot open selected ZIP.")
+        ZipInputStream(BufferedInputStream(stream)).use { zip ->
+            var scannedEntries = 0
+            while (true) {
+                val entry = zip.nextEntry ?: break
+                scannedEntries++
+                if (!entry.isDirectory) {
+                    val name = entry.name.replace('\\', '/')
+                    val base = name.substringAfterLast('/')
+                    // Read the dependency files near the archive root, not the large media payload.
+                    if (found.containsKey("package.json") && base != "package-lock.json") break
+                    if (base in setOf("package.json", "package-lock.json")) {
+                        if (base in found) error("ZIP contains more than one $base; keep one project root.")
+                        val out = java.io.ByteArrayOutputStream()
+                        val buffer = ByteArray(64 * 1024)
+                        while (true) {
+                            val n = zip.read(buffer)
+                            if (n < 0) break
+                            if (out.size() + n > 8 * 1024 * 1024) error("$base is unexpectedly large.")
+                            out.write(buffer, 0, n)
+                        }
+                        found[base] = out.toByteArray()
+                    }
+                }
+                zip.closeEntry()
+                if (found.containsKey("package.json") && found.containsKey("package-lock.json")) break
+                if (scannedEntries >= 8 && found.containsKey("package.json")) break
+            }
+        }
+        val packageBytes = found["package.json"] ?: error("ZIP must contain package.json.")
+        val packageJson = JSONObject(String(packageBytes, Charsets.UTF_8))
+        val deps = JSONObject().apply {
+            val d = packageJson.optJSONObject("dependencies")
+            val dev = packageJson.optJSONObject("devDependencies")
+            if (d != null) for (key in d.keys()) put(key, d.get(key))
+            if (dev != null) for (key in dev.keys()) put(key, dev.get(key))
+        }
+        if (!deps.has("remotion") || !deps.has("@remotion/cli") || !deps.has("@remotion/bundler") || !deps.has("@remotion/renderer")) {
+            error("package.json must include Remotion CLI, bundler, and renderer dependencies.")
+        }
+        return JSONObject()
+            .put("schemaVersion", 1)
+            .put("packageJson", Base64.encodeToString(packageBytes, Base64.NO_WRAP))
+            .put("packageLock", found["package-lock.json"]?.let { Base64.encodeToString(it, Base64.NO_WRAP) } ?: JSONObject.NULL)
+            .put("hasLockfile", found.containsKey("package-lock.json"))
+            .put("createdAt", System.currentTimeMillis())
+    }
+
     suspend fun uploadZip(
         context: Context,
         uri: Uri,
@@ -123,6 +173,14 @@ object GitHubRepositoryClient {
         val jobId = "job-" + UUID.randomUUID().toString().replace("-", "").take(16)
         val digest = MessageDigest.getInstance("SHA-256")
         val entries = org.json.JSONArray()
+        // Publish dependency metadata first so GitHub Actions can install dependencies
+        // while the full ZIP is still uploading from the phone.
+        val prepare = readPrepareMetadata(context, uri)
+        val prepareSha = createBlob(token, prepare.toString().toByteArray(Charsets.UTF_8))
+        val prepareEntries = org.json.JSONArray().put(JSONObject()
+            .put("path", ".nextcut/jobs/$jobId/prepare.json")
+            .put("mode", "100644").put("type", "blob").put("sha", prepareSha))
+        val prepareCommitSha = commitJob(token, jobId, prepareEntries)
         val totalSize = try {
             context.contentResolver.query(uri, arrayOf(OpenableColumns.SIZE), null, null, null)?.use { cursor ->
                 if (cursor.moveToFirst() && !cursor.isNull(0)) cursor.getLong(0).takeIf { it > 0L } ?: -1L else -1L
@@ -172,9 +230,10 @@ object GitHubRepositoryClient {
             .put("mode", "100644")
             .put("type", "blob")
             .put("sha", manifestSha))
-        val commitSha = commitJob(token, jobId, entries)
+        // Track the early preparation workflow run, not the later ZIP-complete commit.
+        commitJob(token, jobId, entries)
         onProgress(totalBytes, totalSize)
-        "$jobId@$commitSha"
+        "$jobId@$prepareCommitSha"
     }
 
     suspend fun waitForRender(token: String, submittedJob: String, onStatus: (String) -> Unit): NextCutRenderRun =
@@ -234,57 +293,6 @@ object GitHubRepositoryClient {
                 else JSONObject(String(Base64.decode(encoded, Base64.DEFAULT), Charsets.UTF_8))
             }
         } catch (_: Exception) { null }
-    }
-
-    suspend fun downloadRenderedMp4(
-        context: Context,
-        token: String,
-        run: NextCutRenderRun,
-        onProgress: (Long, Long) -> Unit
-    ): File = withContext(Dispatchers.IO) {
-        // The workflow always publishes documentary.mp4 under render-{run number}.
-        // Use the predictable public asset URL directly; this avoids an unnecessary
-        // authenticated Releases API lookup after the render has already succeeded.
-        val downloadUrl = "https://github.com/$OWNER/$REPO/releases/download/render-${run.number}/documentary.mp4"
-        val outputDir = File(context.filesDir, "nextcut-preview").apply { mkdirs() }
-        val output = File(outputDir, "NextCut-${run.number}.mp4")
-        val request = Request.Builder()
-            .url(downloadUrl)
-            .header("Accept", "application/octet-stream")
-            .header("User-Agent", "NextCut-Android")
-            .get()
-            .build()
-        http.newCall(request).execute().use { response ->
-            if (!response.isSuccessful) error("MP4 Release download failed (${response.code}).")
-            val body = response.body ?: error("Empty MP4 Release download.")
-            val total = body.contentLength()
-            body.byteStream().use { source ->
-                BufferedOutputStream(output.outputStream(), 1024 * 1024).use { target ->
-                    // A larger buffer reduces write overhead on fast mobile connections.
-                    val buffer = ByteArray(1024 * 1024)
-                    var downloaded = 0L
-                    var lastReported = 0L
-                    while (true) {
-                        val count = source.read(buffer)
-                        if (count < 0) break
-                        target.write(buffer, 0, count)
-                        downloaded += count
-                        if (downloaded - lastReported >= 4L * 1024 * 1024 ||
-                            (total > 0L && downloaded >= total)) {
-                            onProgress(downloaded, total)
-                            lastReported = downloaded
-                        }
-                    }
-                    if (downloaded > lastReported) onProgress(downloaded, total)
-                    target.flush()
-                }
-            }
-        }
-        if (!output.isFile || output.length() == 0L) {
-            output.delete()
-            error("The GitHub Release MP4 download is empty.")
-        }
-        output
     }
 
     private fun errorMessage(body: String): String =

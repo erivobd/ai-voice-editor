@@ -185,7 +185,7 @@ private fun NextCutApp(context: Context, onDownloadUpdate: (AppReleaseUpdate) ->
     val uploadProgress = renderWork?.progress?.getInt("upload_percent", -1) ?: -1
     val uploadedBytes = renderWork?.progress?.getLong("uploaded_bytes", 0L) ?: 0L
     val uploadTotalBytes = renderWork?.progress?.getLong("total_bytes", -1L) ?: -1L
-    val renderedFile = renderWork?.outputData?.getString("file_path")
+    val previewUrl = renderWork?.outputData?.getString("preview_url")
     val dark = prefs?.get(KEY_DARK) ?: true
     val english = prefs?.get(KEY_ENGLISH) ?: false
 
@@ -352,11 +352,11 @@ private fun NextCutApp(context: Context, onDownloadUpdate: (AppReleaseUpdate) ->
                         )
                         1 -> ProjectsPage(english, dark, zipName, validation)
                         2 -> RenderStatusPage(
-                            english, rendering, renderProgress, renderStatus, renderedFile, renderWork?.state?.name ?: "IDLE",
+                            english, rendering, renderProgress, renderStatus, previewUrl, renderWork?.state?.name ?: "IDLE",
                             renderPhase, uploadProgress, uploadedBytes, uploadTotalBytes,
                             onSaveRenderedFile = { path ->
                                 val request = OneTimeWorkRequestBuilder<SaveRenderedVideoWorker>()
-                                    .setInputData(workDataOf(SaveRenderedVideoWorker.KEY_FILE_PATH to path))
+                                    .setInputData(workDataOf(SaveRenderedVideoWorker.KEY_DOWNLOAD_URL to path))
                                     .addTag("nextcut-mp4-download")
                                     .build()
                                 WorkManager.getInstance(context).enqueueUniqueWork(
@@ -1009,16 +1009,15 @@ private fun ProjectsPage(english: Boolean, dark: Boolean, zipName: String?, vali
 @Composable
 private fun RenderStatusPage(
     english: Boolean, rendering: Boolean, progress: Int, status: String?,
-    renderedFile: String?, workState: String, renderPhase: String,
+    previewUrl: String?, workState: String, renderPhase: String,
     uploadProgress: Int, uploadedBytes: Long, uploadTotalBytes: Long,
     onSaveRenderedFile: (String) -> Unit
 ) {
     val context = androidx.compose.ui.platform.LocalContext.current
-    val previewFile = renderedFile?.let(::File)?.takeIf { it.exists() && it.length() > 0L }
-    val player = remember(previewFile?.absolutePath) {
-        previewFile?.let { file ->
+    val player = remember(previewUrl) {
+        previewUrl?.let { url ->
             ExoPlayer.Builder(context).build().apply {
-                setMediaItem(MediaItem.fromUri(Uri.fromFile(file)))
+                setMediaItem(MediaItem.fromUri(Uri.parse(url)))
                 prepare()
                 playWhenReady = false
             }
@@ -1083,7 +1082,7 @@ private fun RenderStatusPage(
                 }
             }
         }
-        if (previewFile != null && player != null) item {
+        if (!previewUrl.isNullOrBlank() && player != null) item {
             GlassPanel(Modifier.fillMaxWidth(), radius = 24) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Icon(Icons.Rounded.Movie, null, tint = Mint, modifier = Modifier.size(22.dp))
@@ -1105,7 +1104,7 @@ private fun RenderStatusPage(
                     modifier = Modifier.fillMaxWidth().aspectRatio(16f / 9f).clip(RoundedCornerShape(16.dp))
                 )
                 Button(
-                    onClick = { onSaveRenderedFile(previewFile.absolutePath) },
+                    onClick = { onSaveRenderedFile(previewUrl) },
                     modifier = Modifier.fillMaxWidth().height(50.dp),
                     shape = RoundedCornerShape(16.dp),
                     colors = ButtonDefaults.buttonColors(containerColor = Mint, contentColor = Color(0xFF06241B))
@@ -1115,7 +1114,7 @@ private fun RenderStatusPage(
                     Text(if (english) "Download MP4" else "MP4 ডাউনলোড করো", fontWeight = FontWeight.Bold)
                 }
                 Text(
-                    if (english) "The preview stays inside Next Cut. Nothing is saved to your gallery until you tap Download MP4." else "প্রিভিউ শুধু Next Cut অ্যাপের ভেতরে থাকবে। তুমি Download MP4 না চাপা পর্যন্ত গ্যালারিতে কিছু সেভ হবে না।",
+                    if (english) "Preview streams from GitHub. The MP4 is not saved on your phone unless you tap Download MP4." else "প্রিভিউ অনলাইন থেকে চলবে। Download MP4 না চাপা পর্যন্ত ভিডিও ফোনে সেভ হবে না।",
                     fontSize = 10.sp, lineHeight = 15.sp, color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
             }
