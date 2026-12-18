@@ -14,11 +14,11 @@ concurrency:
 
 jobs:
   delete-expired-render-releases:
-    name: Delete render releases older than 24 hours
+    name: Delete temporary releases older than 24 hours
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
-      - name: Remove expired Next Cut render releases
+      - name: Remove expired Next Cut render/source releases
         env:
           GH_TOKEN: ${{ github.token }}
           REPOSITORY: ${{ github.repository }}
@@ -52,12 +52,12 @@ jobs:
 
               for (const release of releases) {
                 const tag = String(release.tag_name || "");
-                if (!tag.startsWith("render-") || release.draft) continue;
+                if (!(tag.startsWith("render-") || tag.startsWith("src-")) || release.draft) continue;
 
                 const publishedAt = Date.parse(release.published_at || release.created_at || "");
                 if (!Number.isFinite(publishedAt) || publishedAt > cutoff) continue;
 
-                console.log(`Deleting expired render release ${tag} (published ${release.published_at || release.created_at})`);
+                console.log(`Deleting expired temporary release ${tag} (published ${release.published_at || release.created_at})`);
                 await request(`${api}/releases/${release.id}`, { method: "DELETE" });
 
                 // Deleting a GitHub Release does not remove its Git tag, so remove it too.
