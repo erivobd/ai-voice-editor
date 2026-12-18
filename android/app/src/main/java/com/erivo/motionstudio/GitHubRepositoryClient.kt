@@ -23,6 +23,14 @@ import java.util.UUID
 import java.util.zip.ZipInputStream
 
 data class NextCutRenderRun(val id: Long, val number: Int)
+data class NextCutProjectRelease(
+    val tag: String,
+    val title: String,
+    val publishedAt: String,
+    val videoUrl: String,
+    val thumbnailUrl: String?,
+    val sizeBytes: Long
+)
 
 object GitHubRepositoryClient {
     private const val OWNER = "erivobd"
@@ -272,6 +280,51 @@ object GitHubRepositoryClient {
         commitJob(token, jobId, entries)
         onProgress(totalBytes, totalSize)
         "$jobId@$prepareCommitSha"
+    }
+
+    suspend fun fetchRenderReleases(token: String): List<NextCutProjectRelease> = withContext(Dispatchers.IO) {
+        val results = mutableListOf<NextCutProjectRelease>()
+        for (page in 1..20) {
+            val url = "$API/repos/$OWNER/$REPO/releases?per_page=100&page=$page"
+            val req = request(url, token).get().build()
+            val pageItems = http.newCall(req).execute().use { response ->
+                val body = response.body?.string().orEmpty()
+                if (!response.isSuccessful) {
+                    throw IllegalStateException("GitHub releases " + response.code + ": " + errorMessage(body))
+                }
+                org.json.JSONArray(body)
+            }
+            if (pageItems.length() == 0) break
+            for (i in 0 until pageItems.length()) {
+                val release = pageItems.getJSONObject(i)
+                if (release.optBoolean("draft", false)) continue
+                val tag = release.optString("tag_name")
+                if (!tag.startsWith("render-")) continue
+                val assets = release.optJSONArray("assets") ?: continue
+                var video: JSONObject? = null
+                var poster: JSONObject? = null
+                for (j in 0 until assets.length()) {
+                    val asset = assets.getJSONObject(j)
+                    when (asset.optString("name").lowercase()) {
+                        "documentary.mp4" -> video = asset
+                        "documentary-preview.jpg", "thumbnail.jpg", "poster.jpg" -> poster = asset
+                    }
+                }
+                val videoAsset = video ?: continue
+                results.add(
+                    NextCutProjectRelease(
+                        tag = tag,
+                        title = release.optString("name").ifBlank { "Next Cut " + tag.removePrefix("render-") },
+                        publishedAt = release.optString("published_at").ifBlank { release.optString("created_at") },
+                        videoUrl = videoAsset.optString("browser_download_url"),
+                        thumbnailUrl = poster?.optString("browser_download_url")?.takeIf { it.isNotBlank() },
+                        sizeBytes = videoAsset.optLong("size", 0L)
+                    )
+                )
+            }
+            if (pageItems.length() < 100) break
+        }
+        results.sortedByDescending { it.tag.removePrefix("render-").toLongOrNull() ?: 0L }
     }
 
     suspend fun waitForRender(token: String, submittedJob: String, onStatus: (String) -> Unit): NextCutRenderRun =
