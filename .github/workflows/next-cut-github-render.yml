@@ -13,7 +13,7 @@ jobs:
   prepare:
     name: Prepare submitted project
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 90
     outputs:
       job_dir: ${{ steps.job.outputs.dir }}
       deps_key: ${{ steps.deps.outputs.key }}
