@@ -14,6 +14,9 @@ import androidx.work.ForegroundInfo
 import androidx.work.WorkerParameters
 import androidx.work.workDataOf
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.withContext
 
 class NextCutRenderWorker(
     appContext: Context,
@@ -34,6 +37,7 @@ class NextCutRenderWorker(
         val token = GitHubDeviceAuth.getToken(applicationContext)
             ?: return Result.failure(workDataOf("status" to "GitHub connection is missing. Please reconnect GitHub."))
 
+        var activeJobId: String? = null
         return try {
             createNotificationChannel()
             publishState(0, "Uploading project ZIP to GitHub…", "Uploading")
@@ -46,7 +50,11 @@ class NextCutRenderWorker(
             var uploadedBytes = 0L
             var totalZipBytes = -1L
             val submittedJob = GitHubRepositoryClient.uploadZip(
-                applicationContext, Uri.parse(uriText), token
+                applicationContext, Uri.parse(uriText), token,
+                onJobId = { id ->
+                    activeJobId = id
+                    runBlocking { publishState(0, "Preparing upload · $id", "Uploading", jobId = id) }
+                }
             ) { uploaded, total ->
                 uploadedBytes = uploaded
                 totalZipBytes = total
@@ -86,6 +94,14 @@ class NextCutRenderWorker(
                 "preview_url" to previewUrl,
                 "file_name" to ("NextCut-" + run.number + ".mp4")
             ))
+        } catch (cancelled: CancellationException) {
+            withContext(NonCancellable) {
+                val jobId = activeJobId
+                if (!jobId.isNullOrBlank()) {
+                    runCatching { GitHubRepositoryClient.cancelRenderForJob(token, jobId) }
+                }
+            }
+            throw cancelled
         } catch (error: Exception) {
             val message = error.message ?: "Cloud render failed."
             publishState(0, message, "Failed")
@@ -100,7 +116,8 @@ class NextCutRenderWorker(
         phase: String,
         uploadPercent: Int = -1,
         uploadedBytes: Long = 0L,
-        totalBytes: Long = -1L
+        totalBytes: Long = -1L,
+        jobId: String? = null
     ) {
         setProgress(workDataOf(
             "progress" to percent.coerceIn(0, 100),
@@ -108,7 +125,8 @@ class NextCutRenderWorker(
             "phase" to phase.take(80),
             "upload_percent" to uploadPercent.coerceIn(-1, 100),
             "uploaded_bytes" to uploadedBytes.coerceAtLeast(0L),
-            "total_bytes" to totalBytes
+            "total_bytes" to totalBytes,
+            "job_id" to (jobId ?: "")
         ))
     }
 
