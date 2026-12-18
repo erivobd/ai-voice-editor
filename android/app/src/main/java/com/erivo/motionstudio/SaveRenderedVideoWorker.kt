@@ -13,6 +13,7 @@ import androidx.work.CoroutineWorker
 import androidx.work.ForegroundInfo
 import androidx.work.WorkerParameters
 import androidx.work.workDataOf
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import okhttp3.OkHttpClient
@@ -79,7 +80,7 @@ class SaveRenderedVideoWorker(
                         val buffer = ByteArray(256 * 1024)
                         var lastUpdate = 0L
                         while (true) {
-                            if (isStopped) error("Download was stopped.")
+                            if (isStopped) throw CancellationException("MP4 download was cancelled.")
                             val count = input.read(buffer)
                             if (count < 0) break
                             output.write(buffer, 0, count)
@@ -112,6 +113,9 @@ class SaveRenderedVideoWorker(
                 "status" to "MP4 saved to Movies/Next Cut.",
                 "saved_uri" to destination.toString()
             ))
+        } catch (cancelled: CancellationException) {
+            destination?.let { runCatching { applicationContext.contentResolver.delete(it, null, null) } }
+            throw cancelled
         } catch (error: Exception) {
             destination?.let { runCatching { applicationContext.contentResolver.delete(it, null, null) } }
             val message = error.message ?: "Could not download MP4."
