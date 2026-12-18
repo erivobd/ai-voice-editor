@@ -5,7 +5,6 @@ on:
   push:
     # Never build/publish an APK from temporary render-source branches.
     branches:
-      - main
       - fix/rewire-ui-streaming-integration
     paths:
       - 'android/**'
@@ -18,7 +17,7 @@ permissions:
 
 jobs:
   build:
-    if: github.ref == 'refs/heads/main' || github.ref == 'refs/heads/fix/rewire-ui-streaming-integration'
+    if: github.ref == 'refs/heads/fix/rewire-ui-streaming-integration'
     runs-on: ubuntu-latest
     steps:
       - name: Checkout
