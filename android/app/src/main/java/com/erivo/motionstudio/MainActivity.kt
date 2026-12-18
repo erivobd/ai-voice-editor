@@ -398,6 +398,11 @@ private fun NextCutApp(context: Context, onDownloadUpdate: (AppReleaseUpdate) ->
                                     if (english) "MP4 download started. It will continue in the background." else "MP4 ডাউনলোড শুরু হয়েছে। অ্যাপ বন্ধ করলেও চলবে।",
                                     Toast.LENGTH_LONG
                                 ).show()
+                            },
+                            onCancelRender = {
+                                renderWorkId?.let { runCatching { java.util.UUID.fromString(it) }.getOrNull() }?.let { id ->
+                                    WorkManager.getInstance(context).cancelWorkById(id)
+                                }
                             }
                         )
                         3 -> GeminiPromptPage(english) {
@@ -1126,8 +1131,10 @@ private fun RenderStatusPage(
     english: Boolean, rendering: Boolean, progress: Int, status: String?,
     previewUrl: String?, workState: String, renderPhase: String,
     uploadProgress: Int, uploadedBytes: Long, uploadTotalBytes: Long,
-    onSaveRenderedFile: (String) -> Unit
+    onSaveRenderedFile: (String) -> Unit,
+    onCancelRender: () -> Unit
 ) {
+    var showCancelConfirm by remember { mutableStateOf(false) }
     val context = androidx.compose.ui.platform.LocalContext.current
     val player = remember(previewUrl) {
         previewUrl?.let { url ->
@@ -1183,6 +1190,20 @@ private fun RenderStatusPage(
                 Spacer(Modifier.height(10.dp))
                 Text(status ?: if (english) "No render has been started yet." else "এখনো কোনো রেন্ডার শুরু করা হয়নি।", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 12.sp, lineHeight = 18.sp)
                 Text("WORK STATE · $workState", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 9.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.sp)
+                if (rendering) {
+                    Spacer(Modifier.height(12.dp))
+                    OutlinedButton(
+                        onClick = { showCancelConfirm = true },
+                        modifier = Modifier.fillMaxWidth(),
+                        shape = RoundedCornerShape(14.dp),
+                        colors = ButtonDefaults.outlinedButtonColors(contentColor = Color(0xFFFF7D8B)),
+                        border = BorderStroke(1.dp, Color(0xFFFF7D8B).copy(alpha = 0.65f))
+                    ) {
+                        Icon(Icons.Rounded.Cancel, null)
+                        Spacer(Modifier.width(7.dp))
+                        Text(if (english) "Cancel upload / render" else "আপলোড / রেন্ডার বাতিল করো", fontWeight = FontWeight.Bold)
+                    }
+                }
             }
         }
         item {
@@ -1234,6 +1255,31 @@ private fun RenderStatusPage(
                 )
             }
         }
+    }
+    if (showCancelConfirm) {
+        AlertDialog(
+            onDismissRequest = { showCancelConfirm = false },
+            title = { Text(if (english) "Cancel this render?" else "রেন্ডার বাতিল করবে?") },
+            text = {
+                Text(
+                    if (english) "The ZIP upload will stop and Next Cut will also request GitHub to cancel the matching cloud render job." else "ZIP আপলোড বন্ধ হবে এবং GitHub-এর সংশ্লিষ্ট Cloud Render Job-টিও বাতিল করার অনুরোধ পাঠানো হবে।",
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    showCancelConfirm = false
+                    onCancelRender()
+                }) {
+                    Text(if (english) "Yes, cancel" else "হ্যাঁ, বাতিল করো", color = Color(0xFFFF7D8B))
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { showCancelConfirm = false }) {
+                    Text(if (english) "Keep running" else "চালু থাক")
+                }
+            }
+        )
     }
 }
 
