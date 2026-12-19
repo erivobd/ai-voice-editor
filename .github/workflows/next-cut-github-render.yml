@@ -18,6 +18,7 @@ jobs:
     timeout-minutes: 30
     outputs:
       job_dir: ${{ steps.job.outputs.dir }}
+      output_name: ${{ steps.job.outputs.output_name }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -40,6 +41,8 @@ jobs:
           DIR="$(dirname "$FILE")"
           echo "dir=$DIR" >> "$GITHUB_OUTPUT"
           echo "manifest=$FILE" >> "$GITHUB_OUTPUT"
+          OUTPUT_NAME="$(python3 -c 'import json,pathlib,re,sys; m=json.loads(pathlib.Path(sys.argv[1]).read_text()); n=pathlib.PurePath(m.get("sourceZipName","Project.zip")).name; s=pathlib.Path(n).stem; s=re.sub(r"[^A-Za-z0-9._ -]+","_",s).strip() or "Project"; print(s+".mp4")' "$FILE")"
+          echo "output_name=$OUTPUT_NAME" >> "$GITHUB_OUTPUT"
       - name: Reassemble or download and verify ZIP
         env:
           JOB_DIR: ${{ steps.job.outputs.dir }}
@@ -201,6 +204,19 @@ jobs:
           node .nextcut-distributed-render.mjs combine
           rm -f .nextcut-distributed-render.mjs
           test -s "$GITHUB_WORKSPACE/$OUT"
+      - name: Apply uploaded ZIP filename to final MP4
+        if: steps.combine.outcome == 'success'
+        env:
+          OUTPUT_NAME: ${{ needs.prepare.outputs.output_name }}
+        run: |
+          set -euo pipefail
+          OUT="$(python3 -c 'import json;print(json.load(open("/tmp/next-cut-project-info"))["output"])')"
+          SOURCE="$GITHUB_WORKSPACE/$OUT"
+          TARGET="$GITHUB_WORKSPACE/$OUTPUT_NAME"
+          test -s "$SOURCE"
+          if [ "$SOURCE" != "$TARGET" ]; then mv "$SOURCE" "$TARGET"; fi
+          test -s "$TARGET"
+          echo "Published filename: $OUTPUT_NAME"
       - name: Publish final MP4 as Release asset
         id: release
         if: steps.combine.outcome == 'success'
@@ -209,7 +225,7 @@ jobs:
           tag_name: render-${{ github.run_number }}
           name: Next Cut Render #${{ github.run_number }}
           body: "Rendered with five parallel frame runners."
-          files: ${{ github.workspace }}/*.mp4
+          files: ${{ github.workspace }}/${{ needs.prepare.outputs.output_name }}
           prerelease: true
           draft: false
           fail_on_unmatched_files: true
