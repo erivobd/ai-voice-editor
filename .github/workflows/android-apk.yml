@@ -23,19 +23,32 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@v4
-      - name: Keep shared credentials out of the APK
+      - name: Prepare encrypted shared GitHub token vault
         env:
           REPO_FULL: ${{ github.repository }}
+          STUDIO_TOKEN: ${{ secrets.STUDIO_TOKEN }}
+        shell: bash
         run: |
           set -euo pipefail
+          if [ -z "${STUDIO_TOKEN:-}" ]; then
+            echo "::error::STUDIO_TOKEN Actions secret is missing or empty."
+            exit 1
+          fi
           mkdir -p android/app/src/main/assets
           node <<'NODE'
           const fs = require('fs');
-          fs.writeFileSync(
-            'android/app/src/main/assets/studio_token_vault.json',
-            JSON.stringify({ appVault: null, pinVault: null, repository: process.env.REPO_FULL }, null, 2)
-          );
-          console.log('No shared GitHub token is embedded in the APK. Each user signs in with their own account.');
+          const crypto = require('crypto');
+          const salt = crypto.randomBytes(16);
+          const iv = crypto.randomBytes(12);
+          const key = crypto.pbkdf2Sync('TD_STUDIO_AUTH_VAULT_2026_V17', salt, 100000, 32, 'sha256');
+          const cipher = crypto.createCipheriv('aes-256-gcm', key, iv);
+          const encrypted = Buffer.concat([cipher.update(process.env.STUDIO_TOKEN, 'utf8'), cipher.final(), cipher.getAuthTag()]);
+          fs.writeFileSync('android/app/src/main/assets/studio_token_vault.json', JSON.stringify({
+            appVault: { s: salt.toString('base64'), i: iv.toString('base64'), c: encrypted.toString('base64') },
+            pinVault: null,
+            repository: process.env.REPO_FULL
+          }, null, 2), { mode: 0o600 });
+          console.log('Encrypted STUDIO_TOKEN vault prepared.');
           NODE
       - name: Set up Java 17
         uses: actions/setup-java@v4
