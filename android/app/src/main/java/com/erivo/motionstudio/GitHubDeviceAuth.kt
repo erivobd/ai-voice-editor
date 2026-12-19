@@ -56,7 +56,7 @@ object GitHubDeviceAuth {
         while (System.currentTimeMillis() < deadline) {
             kotlinx.coroutines.delay(delaySeconds * 1000L)
             val body = FormBody.Builder()
-                .add("client_id", BuildConfig.GITHUB_CLIENT_ID)
+                .add("client_id", "Ov23liCufqx9KYceoCoL")
                 .add("device_code", code.deviceCode)
                 .add("grant_type", "urn:ietf:params:oauth:grant-type:device_code")
                 .build()
