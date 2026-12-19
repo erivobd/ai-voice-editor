@@ -38,6 +38,7 @@ import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -61,9 +62,15 @@ import androidx.compose.ui.viewinterop.AndroidView
 import androidx.media3.common.MediaItem
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.ui.PlayerView
+import coil.compose.AsyncImage
+import androidx.compose.ui.layout.ContentScale
 import androidx.datastore.preferences.core.booleanPreferencesKey
+import androidx.datastore.preferences.core.intPreferencesKey
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.preferencesDataStore
+import androidx.work.BackoffPolicy
+import androidx.work.Constraints
+import androidx.work.NetworkType
 import androidx.work.ExistingWorkPolicy
 import androidx.work.OneTimeWorkRequestBuilder
 import androidx.work.WorkInfo
@@ -80,12 +87,13 @@ import java.util.zip.ZipFile
 private val Context.settingsStore by preferencesDataStore(name = "next_cut_settings")
 private val KEY_DARK = booleanPreferencesKey("dark_theme")
 private val KEY_ENGLISH = booleanPreferencesKey("english_language")
-private val ElectricBlue = Color(0xFFFDD40D)
-private val Violet = Color(0xFF38BDF8)
-private val Mint = Color(0xFF22C55E)
-private val Night = Color(0xFF0B0F17)
-private val MacGraphite = Color(0xFF121826)
-private val MacSilver = Color(0xFF93A1B7)
+private val KEY_PARALLEL_JOBS = intPreferencesKey("parallel_jobs")
+private val ElectricBlue = NextCutPalette.Gold
+private val Violet = NextCutPalette.Cyan
+private val Mint = NextCutPalette.Green
+private val Night = NextCutPalette.Background
+private val MacGraphite = NextCutPalette.Surface
+private val MacSilver = NextCutPalette.TextSecondary
 
 class MainActivity : ComponentActivity() {
     private var activeDownloadId = -1L
@@ -165,6 +173,26 @@ private fun NextCutApp(context: Context, onDownloadUpdate: (AppReleaseUpdate) ->
     var githubExpiredDialog by remember { mutableStateOf(false) }
     val renderPrefs = remember { context.getSharedPreferences("nextcut_render_state", Context.MODE_PRIVATE) }
     var renderWorkId by remember { mutableStateOf(renderPrefs.getString("last_work_id", null)) }
+
+    // Recover the actual active unique-work ID after app restarts or KEEP deduplication.
+    // Otherwise the UI can observe a newly-created request ID that WorkManager never enqueued.
+    LaunchedEffect(Unit) {
+        val activeWorkId = withContext(Dispatchers.IO) {
+            runCatching {
+                WorkManager.getInstance(context)
+                    .getWorkInfosForUniqueWork(NextCutRenderWorker.UNIQUE_WORK_NAME)
+                    .get()
+                    .firstOrNull { !it.state.isFinished }
+                    ?.id
+                    ?.toString()
+            }.getOrNull()
+        }
+        if (!activeWorkId.isNullOrBlank() && activeWorkId != renderWorkId) {
+            renderPrefs.edit().putString("last_work_id", activeWorkId).apply()
+            renderWorkId = activeWorkId
+        }
+    }
+
     val renderWorkLiveData = remember(renderWorkId) {
         renderWorkId?.let { runCatching { java.util.UUID.fromString(it) }.getOrNull() }
             ?.let { WorkManager.getInstance(context).getWorkInfoByIdLiveData(it) }
@@ -182,12 +210,14 @@ private fun NextCutApp(context: Context, onDownloadUpdate: (AppReleaseUpdate) ->
         else -> null
     }
     val renderPhase = renderWork?.progress?.getString("phase").orEmpty()
+    val runnerProgress = renderWork?.progress?.getString("runner_progress").orEmpty()
     val uploadProgress = renderWork?.progress?.getInt("upload_percent", -1) ?: -1
     val uploadedBytes = renderWork?.progress?.getLong("uploaded_bytes", 0L) ?: 0L
     val uploadTotalBytes = renderWork?.progress?.getLong("total_bytes", -1L) ?: -1L
-    val renderedFile = renderWork?.outputData?.getString("file_path")
-    val dark = prefs?.get(KEY_DARK) ?: true
+    val previewUrl = renderWork?.outputData?.getString("preview_url")
+    val dark = true
     val english = prefs?.get(KEY_ENGLISH) ?: false
+    val parallelJobs = (prefs?.get(KEY_PARALLEL_JOBS) ?: 5).coerceIn(1, 5)
 
     suspend fun checkForUpdates(showUpToDate: Boolean) {
         checkingUpdate = true
@@ -261,42 +291,38 @@ private fun NextCutApp(context: Context, onDownloadUpdate: (AppReleaseUpdate) ->
         if (uri != null) {
             try { context.contentResolver.takePersistableUriPermission(uri, android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION) } catch (_: Exception) {}
             zipUri = uri
-            zipName = uri.lastPathSegment?.substringAfterLast('/') ?: "Project.zip"
+            zipName = context.contentResolver.query(
+                uri, arrayOf(android.provider.OpenableColumns.DISPLAY_NAME), null, null, null
+            )?.use { cursor ->
+                if (cursor.moveToFirst()) cursor.getString(0) else null
+            }?.takeIf { it.isNotBlank() } ?: uri.lastPathSegment?.substringAfterLast('/') ?: "Project.zip"
             validation = null
         }
     }
 
-    val scheme = if (dark) darkColorScheme(
-        primary = ElectricBlue, onPrimary = Color(0xFF0B0F17),
-        secondary = Violet, onSecondary = Color(0xFF0B0F17),
-        background = Color(0xFF0B0F17), onBackground = Color(0xFFF3F6FB),
-        surface = Color(0xFF121826), onSurface = Color(0xFFF3F6FB),
-        surfaceVariant = Color(0xFF182133), onSurfaceVariant = Color(0xFFCBD5E1),
-        outline = Color(0xFF334155), error = Color(0xFFFF7A7A), onError = Color(0xFF2A1010)
-    ) else lightColorScheme(
-        primary = Color(0xFFFDD40D), onPrimary = Color.White,
-        secondary = Color(0xFF38BDF8), onSecondary = Color.White,
-        background = Color(0xFF0B0F17), onBackground = Color(0xFFF3F6FB),
-        surface = Color(0xFF121826), onSurface = Color(0xFFF3F6FB),
-        surfaceVariant = Color(0xFF182133), onSurfaceVariant = Color(0xFF93A1B7),
-        outline = Color(0xFF334155), error = Color(0xFFF83637), onError = Color.White
+    val scheme = darkColorScheme(
+        primary = NextCutPalette.Lime, onPrimary = NextCutPalette.Background,
+        secondary = NextCutPalette.Lime, onSecondary = NextCutPalette.Background,
+        background = NextCutPalette.Background, onBackground = NextCutPalette.TextPrimary,
+        surface = NextCutPalette.Surface, onSurface = NextCutPalette.TextPrimary,
+        surfaceVariant = NextCutPalette.SurfaceElevated, onSurfaceVariant = NextCutPalette.TextSecondary,
+        outline = NextCutPalette.Border, error = Color(0xFFFF7B82), onError = Color(0xFF24090B)
     )
 
     SideEffect {
         val activity = context as? ComponentActivity
         activity?.window?.let { window ->
-            window.statusBarColor = (if (dark) Color(0xFF0B0F17) else Color(0xFF0B0F17)).toArgb()
-            window.navigationBarColor = (if (dark) Color(0xFF0B0F17) else Color(0xFF0B0F17)).toArgb()
+            window.statusBarColor = NextCutPalette.Background.toArgb()
+            window.navigationBarColor = NextCutPalette.Background.toArgb()
             val controller = WindowCompat.getInsetsController(window, window.decorView)
-            controller.isAppearanceLightStatusBars = !dark
-            controller.isAppearanceLightNavigationBars = !dark
+            controller.isAppearanceLightStatusBars = false
+            controller.isAppearanceLightNavigationBars = false
         }
     }
 
     MaterialTheme(colorScheme = scheme) {
         CompositionLocalProvider(LocalContentColor provides scheme.onBackground) {
         Box(Modifier.fillMaxSize().background(scheme.background)) {
-            if (dark) AmbientGlow()
             Scaffold(
                 containerColor = Color.Transparent,
                 contentWindowInsets = WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal),
@@ -317,7 +343,7 @@ private fun NextCutApp(context: Context, onDownloadUpdate: (AppReleaseUpdate) ->
                             english, dark, zipName, validation, validating,
                             githubConnected = githubConnected, rendering = rendering,
                             renderStatus = renderStatus, renderProgress = renderProgress,
-                            renderedFile = renderedFile,
+                            renderedFile = previewUrl,
                             onStartRender = {
                                 val uri = zipUri
                                 val token = GitHubDeviceAuth.getToken(context)
@@ -329,14 +355,44 @@ private fun NextCutApp(context: Context, onDownloadUpdate: (AppReleaseUpdate) ->
                                 } else if (rendering) {
                                     page = 2
                                 } else {
+                                    // A finished failed/cancelled attempt must not reuse its stale cloud job.
+                                    if (renderWork?.state == WorkInfo.State.FAILED ||
+                                        renderWork?.state == WorkInfo.State.CANCELLED
+                                    ) {
+                                        NextCutRenderWorker.clearSavedJob(context, uri)
+                                    }
                                     val request = OneTimeWorkRequestBuilder<NextCutRenderWorker>()
-                                        .setInputData(workDataOf(NextCutRenderWorker.KEY_ZIP_URI to uri.toString()))
+                                        .setConstraints(
+                                            Constraints.Builder()
+                                                .setRequiredNetworkType(NetworkType.CONNECTED)
+                                                .build()
+                                        )
+                                        .setBackoffCriteria(BackoffPolicy.EXPONENTIAL, 30, java.util.concurrent.TimeUnit.SECONDS)
+                                        .setInputData(workDataOf(
+                                            NextCutRenderWorker.KEY_ZIP_URI to uri.toString(),
+                                            NextCutRenderWorker.KEY_ZIP_NAME to (zipName ?: "Project.zip"),
+                                            NextCutRenderWorker.KEY_PARALLEL_JOBS to parallelJobs
+                                        ))
                                         .addTag(NextCutRenderWorker.TAG)
                                         .build()
-                                    WorkManager.getInstance(context).enqueueUniqueWork(NextCutRenderWorker.UNIQUE_WORK_NAME, ExistingWorkPolicy.KEEP, request)
-                                    renderPrefs.edit().putString("last_work_id", request.id.toString()).apply()
-                                    renderWorkId = request.id.toString()
-                                    page = 2
+                                    scope.launch {
+                                        val manager = WorkManager.getInstance(context)
+                                        val activeId = withContext(Dispatchers.IO) {
+                                            manager.enqueueUniqueWork(
+                                                NextCutRenderWorker.UNIQUE_WORK_NAME,
+                                                ExistingWorkPolicy.KEEP,
+                                                request
+                                            ).result.get()
+                                            manager.getWorkInfosForUniqueWork(NextCutRenderWorker.UNIQUE_WORK_NAME)
+                                                .get()
+                                                .firstOrNull { !it.state.isFinished }
+                                                ?.id ?: request.id
+                                        }
+                                        val actualId = activeId.toString()
+                                        renderPrefs.edit().putString("last_work_id", actualId).apply()
+                                        renderWorkId = actualId
+                                        page = 2
+                                    }
                                 }
                             },
                             onPick = { picker.launch(arrayOf("application/zip", "application/x-zip-compressed", "application/octet-stream")) },
@@ -350,13 +406,17 @@ private fun NextCutApp(context: Context, onDownloadUpdate: (AppReleaseUpdate) ->
                                 }
                             }
                         )
-                        1 -> ProjectsPage(english, dark, zipName, validation)
+                        1 -> ProjectsPage(english, dark, zipName, validation, GitHubDeviceAuth.getToken(context))
                         2 -> RenderStatusPage(
-                            english, rendering, renderProgress, renderStatus, renderedFile, renderWork?.state?.name ?: "IDLE",
-                            renderPhase, uploadProgress, uploadedBytes, uploadTotalBytes,
+                            english, rendering, renderProgress, renderStatus, previewUrl, renderWork?.state?.name ?: "IDLE", GitHubDeviceAuth.getToken(context),
+                            renderPhase, uploadProgress, uploadedBytes, uploadTotalBytes, runnerProgress,
                             onSaveRenderedFile = { path ->
                                 val request = OneTimeWorkRequestBuilder<SaveRenderedVideoWorker>()
-                                    .setInputData(workDataOf(SaveRenderedVideoWorker.KEY_FILE_PATH to path))
+                                    .setConstraints(
+                                Constraints.Builder().setRequiredNetworkType(NetworkType.CONNECTED).build()
+                            )
+                            .setBackoffCriteria(BackoffPolicy.EXPONENTIAL, 30, java.util.concurrent.TimeUnit.SECONDS)
+                            .setInputData(workDataOf(SaveRenderedVideoWorker.KEY_DOWNLOAD_URL to path))
                                     .addTag("nextcut-mp4-download")
                                     .build()
                                 WorkManager.getInstance(context).enqueueUniqueWork(
@@ -369,6 +429,27 @@ private fun NextCutApp(context: Context, onDownloadUpdate: (AppReleaseUpdate) ->
                                     if (english) "MP4 download started. It will continue in the background." else "MP4 ডাউনলোড শুরু হয়েছে। অ্যাপ বন্ধ করলেও চলবে।",
                                     Toast.LENGTH_LONG
                                 ).show()
+                            },
+                            onCancelRender = {
+                                val workId = renderWorkId?.let { runCatching { java.util.UUID.fromString(it) }.getOrNull() }
+                                val token = GitHubDeviceAuth.getToken(context)
+                                val cloudJobId = renderWork?.progress?.getString("job_id")?.takeIf { it.isNotBlank() }
+                                val selectedUri = zipUri
+                                scope.launch {
+                                    var cloudCancelled = false
+                                    if (!token.isNullOrBlank() && !cloudJobId.isNullOrBlank()) {
+                                        cloudCancelled = runCatching {
+                                            GitHubRepositoryClient.cancelRenderForJob(token, cloudJobId)
+                                        }.getOrElse {
+                                            Toast.makeText(context, "Could not confirm cloud cancellation. Check Render status.", Toast.LENGTH_LONG).show()
+                                            false
+                                        }
+                                    }
+                                    if (cloudCancelled && selectedUri != null) {
+                                        NextCutRenderWorker.clearSavedJob(context, selectedUri)
+                                    }
+                                    workId?.let { WorkManager.getInstance(context).cancelWorkById(it) }
+                                }
                             }
                         )
                         3 -> GeminiPromptPage(english) {
@@ -378,9 +459,11 @@ private fun NextCutApp(context: Context, onDownloadUpdate: (AppReleaseUpdate) ->
                         }
                         else -> SettingsPage(
                             english, dark, checkingUpdate, updateError,
+                            parallelJobs = parallelJobs,
+                            onParallelJobs = { value -> scope.launch { context.settingsStore.edit { it[KEY_PARALLEL_JOBS] = value.coerceIn(1, 5) } } },
                             onCheckUpdates = { scope.launch { checkForUpdates(showUpToDate = true) } },
                             onLanguage = { value -> scope.launch { context.settingsStore.edit { it[KEY_ENGLISH] = value } } },
-                            onTheme = { value -> scope.launch { context.settingsStore.edit { it[KEY_DARK] = value } } },
+                            onTheme = { },
                             githubConnected = githubConnected, githubBusy = githubBusy,
                             githubCode = githubCode, githubMessage = githubMessage,
                             onConnectGitHub = {
@@ -509,22 +592,23 @@ private fun NextCutApp(context: Context, onDownloadUpdate: (AppReleaseUpdate) ->
 @Composable
 private fun AmbientGlow() {
     Canvas(Modifier.fillMaxSize()) {
-        drawRect(Color(0xFF0B0F17))
+        drawRect(Brush.verticalGradient(listOf(NextCutPalette.Background, NextCutPalette.Background, NextCutPalette.Background)))
+        drawCircle(Brush.radialGradient(listOf(NextCutPalette.Lime.copy(alpha = 0.12f), Color.Transparent), center = Offset(size.width * .85f, size.height * .08f), radius = size.width * .75f), radius = size.width * .75f, center = Offset(size.width * .85f, size.height * .08f))
+        drawCircle(Brush.radialGradient(listOf(NextCutPalette.Lime.copy(alpha = 0.08f), Color.Transparent), center = Offset(size.width * .08f, size.height * .72f), radius = size.width * .62f), radius = size.width * .62f, center = Offset(size.width * .08f, size.height * .72f))
     }
 }
 
 @Composable
 private fun GlassPanel(
     modifier: Modifier = Modifier,
-    radius: Int = 24,
+    radius: Int = 28,
     content: @Composable ColumnScope.() -> Unit
 ) {
     val shape = RoundedCornerShape(radius.dp)
     Column(
-        modifier.shadow(18.dp, shape, ambientColor = Color(0x44000000), spotColor = Color(0x33000000))
-            .clip(shape)
-            .background(MaterialTheme.colorScheme.surface)
-            .border(1.dp, if (MaterialTheme.colorScheme.background == Color(0xFF17191F)) Color(0xFF424752) else Color.White, shape)
+        modifier.clip(shape)
+            .background(NextCutPalette.Surface)
+            .border(1.dp, NextCutPalette.Border, shape)
             .padding(18.dp),
         content = content
     )
@@ -548,32 +632,35 @@ private fun GlassBottomBar(page: Int, dark: Boolean, english: Boolean, onSelect:
         Triple(Icons.Rounded.AutoAwesome, if (english) "Gemini" else "জেমিনি", 3),
         Triple(Icons.Rounded.Settings, if (english) "Settings" else "সেটিংস", 4)
     )
-    val dockShape = RoundedCornerShape(23.dp)
+    val dockShape = RoundedCornerShape(30.dp)
     Row(
-        Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 10.dp)
-            .shadow(20.dp, dockShape, ambientColor = Color(0x55000000))
+        Modifier.fillMaxWidth().padding(horizontal = 18.dp, vertical = 10.dp)
             .clip(dockShape)
-            .background(if (dark) Color(0xF0241931) else Color(0xF8F8F9FB))
-            .border(1.dp, if (dark) Color(0xFF334155) else Color.White, dockShape)
-            .padding(horizontal = 8.dp, vertical = 8.dp),
-        horizontalArrangement = Arrangement.spacedBy(5.dp),
+            .background(NextCutPalette.NavSurface)
+            .border(1.dp, NextCutPalette.Border, dockShape)
+            .padding(horizontal = 7.dp, vertical = 7.dp),
+        horizontalArrangement = Arrangement.spacedBy(4.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
         items.forEach { (icon, label, index) ->
             val selected = page == index
-            val tint = if (selected) (if (dark) Color(0xFFFDD40D) else Color(0xFFB88700)) else if (dark) Color(0xFFCBD5E1) else Color(0xFF64748B)
-            val scale by animateFloatAsState(if (selected) 1.06f else 1f,
-                spring(dampingRatio = Spring.DampingRatioMediumBouncy, stiffness = Spring.StiffnessLow), label = "macDockScale")
-            Column(Modifier.weight(1f).scale(scale).clip(RoundedCornerShape(16.dp))
-                .background(if (selected) (if (dark) Color(0xFF263449) else Color(0xFFFFF1B8)) else Color.Transparent)
-                .clickable { onSelect(index) }.padding(vertical = 7.dp),
-                horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                Icon(icon, null, tint = tint, modifier = Modifier.size(if (selected) 21.dp else 19.dp))
-                Text(label, color = tint, fontSize = 9.sp, fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium, maxLines = 1)
+            val tint = if (selected) NextCutPalette.Background else NextCutPalette.TextSecondary
+            Column(
+                Modifier.weight(1f).clip(CircleShape)
+                    .background(if (selected) NextCutPalette.Lime else Color.Transparent)
+                    .clickable { onSelect(index) }
+                    .padding(vertical = 8.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(3.dp)
+            ) {
+                Icon(icon, null, tint = tint, modifier = Modifier.size(19.dp))
+                Text(label, color = tint, fontSize = 9.sp,
+                    fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium, maxLines = 1)
             }
         }
     }
 }
+
 private fun validateZip(context: Context, uri: Uri): String {
     val temp = File(context.cacheDir, "nextcut-check-${System.currentTimeMillis()}.zip")
     return try {
@@ -685,58 +772,54 @@ private fun RenderProgressOverlay(progress: Int, status: String, english: Boolea
         safeProgress >= 3 -> 1
         else -> 0
     }
-    Box(Modifier.fillMaxSize().background(Color(0xFF0B0F17)).padding(WindowInsets.safeDrawing.asPaddingValues())) {
-        Canvas(Modifier.fillMaxSize()) {
-            drawCircle(Brush.radialGradient(listOf(Color(0x44FDD40D), Color.Transparent), Offset(size.width * .85f, size.height * .12f), size.width * .78f), size.width * .78f, Offset(size.width * .85f, size.height * .12f))
-            drawCircle(Brush.radialGradient(listOf(Color(0x339B70FF), Color.Transparent), Offset(size.width * .08f, size.height * .72f), size.width * .62f), size.width * .62f, Offset(size.width * .08f, size.height * .72f))
-        }
+    Box(Modifier.fillMaxSize().background(NextCutPalette.Background).padding(WindowInsets.safeDrawing.asPaddingValues())) {
         LazyColumn(Modifier.fillMaxSize().padding(horizontal = 22.dp), contentPadding = PaddingValues(top = 22.dp, bottom = 28.dp), verticalArrangement = Arrangement.spacedBy(18.dp)) {
             item {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text("NEXT CUT", color = Color.White, fontWeight = FontWeight.Black, letterSpacing = 2.4.sp, fontSize = 16.sp)
                     Spacer(Modifier.weight(1f))
-                    Box(Modifier.clip(CircleShape).background(Color(0x225D8CFF)).border(1.dp, Color(0x66FDD40D), CircleShape).padding(horizontal = 11.dp, vertical = 7.dp)) {
-                        Text(if (english) "CLOUD RENDER" else "ক্লাউড রেন্ডার", color = Color(0xFFFDD40D), fontSize = 9.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.sp)
+                    Box(Modifier.clip(CircleShape).background(NextCutPalette.Lime.copy(alpha = 0.08f)).border(1.dp, NextCutPalette.Lime.copy(alpha = 0.4f), CircleShape).padding(horizontal = 11.dp, vertical = 7.dp)) {
+                        Text(if (english) "CLOUD RENDER" else "ক্লাউড রেন্ডার", color = NextCutPalette.Lime, fontSize = 9.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.sp)
                     }
                 }
             }
             item {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text(if (english) "Creating your video" else "তোমার ভিডিও তৈরি হচ্ছে", color = Color.White, fontSize = 27.sp, fontWeight = FontWeight.Bold)
-                    Text(if (english) "Your project is rendering on GitHub cloud." else "GitHub ক্লাউডে তোমার ভিডিও রেন্ডার হচ্ছে।", color = Color(0xFFCBD5E1), fontSize = 12.sp)
+                    Text(if (english) "Your project is rendering on GitHub cloud." else "GitHub ক্লাউডে তোমার ভিডিও রেন্ডার হচ্ছে।", color = NextCutPalette.TextSecondary, fontSize = 12.sp)
                 }
             }
             item {
-                Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(28.dp)).background(Brush.linearGradient(listOf(Color(0xE91B2941), Color(0xE9101828)))).border(1.dp, Color(0x33FFFFFF), RoundedCornerShape(28.dp)).padding(20.dp), verticalArrangement = Arrangement.spacedBy(15.dp)) {
+                Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(28.dp)).background(NextCutPalette.Surface).border(1.dp, Color(0x33FFFFFF), RoundedCornerShape(28.dp)).padding(20.dp), verticalArrangement = Arrangement.spacedBy(15.dp)) {
                     Row(verticalAlignment = Alignment.Bottom) {
                         Text("$safeProgress", color = Color.White, fontSize = 54.sp, fontWeight = FontWeight.ExtraBold, letterSpacing = (-2).sp)
-                        Text("%", color = Color(0xFFFDD40D), fontSize = 24.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(bottom = 8.dp))
+                        Text("%", color = NextCutPalette.Lime, fontSize = 24.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(bottom = 8.dp))
                         Spacer(Modifier.weight(1f))
-                        Box(Modifier.size(48.dp).clip(CircleShape).background(Color(0x2255E0B5)), contentAlignment = Alignment.Center) {
+                        Box(Modifier.size(48.dp).clip(CircleShape).background(NextCutPalette.Lime.copy(alpha = 0.13f)), contentAlignment = Alignment.Center) {
                             if (safeProgress >= 100) Icon(Icons.Rounded.CheckCircle, null, tint = Mint, modifier = Modifier.size(27.dp))
                             else CircularProgressIndicator(Modifier.size(25.dp), color = ElectricBlue, strokeWidth = 2.5.dp)
                         }
                     }
-                    LinearProgressIndicator(progress = { animatedProgress }, modifier = Modifier.fillMaxWidth().height(9.dp).clip(CircleShape), color = ElectricBlue, trackColor = Color(0x334B5D7A))
-                    Text(status.ifBlank { if (english) "Waiting for GitHub runner…" else "GitHub রেন্ডারারের অপেক্ষায়…" }, color = Color(0xFFB9C7DE), fontSize = 12.sp, lineHeight = 18.sp)
-                    Text(if (english) "LIVE PROGRESS FROM RENDERED FRAMES" else "রেন্ডার হওয়া ফ্রেম থেকে লাইভ অগ্রগতি", color = Color(0xFF7586A5), fontSize = 8.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.1.sp)
+                    LinearProgressIndicator(progress = { animatedProgress }, modifier = Modifier.fillMaxWidth().height(9.dp).clip(CircleShape), color = ElectricBlue, trackColor = NextCutPalette.Border)
+                    Text(status.ifBlank { if (english) "Waiting for GitHub runner…" else "GitHub রেন্ডারারের অপেক্ষায়…" }, color = NextCutPalette.TextSecondary, fontSize = 12.sp, lineHeight = 18.sp)
+                    Text(if (english) "LIVE PROGRESS FROM RENDERED FRAMES" else "রেন্ডার হওয়া ফ্রেম থেকে লাইভ অগ্রগতি", color = NextCutPalette.TextMuted, fontSize = 8.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.1.sp)
                 }
             }
             item {
-                Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(25.dp)).background(Color(0xC8172030)).border(1.dp, Color(0x22FFFFFF), RoundedCornerShape(25.dp)).padding(17.dp), verticalArrangement = Arrangement.spacedBy(17.dp)) {
-                    Text(if (english) "RENDER PIPELINE" else "রেন্ডার প্রক্রিয়া", color = Color(0xFFCBD5E1), fontSize = 9.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.5.sp)
+                Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(25.dp)).background(NextCutPalette.Surface).border(1.dp, Color(0x22FFFFFF), RoundedCornerShape(25.dp)).padding(17.dp), verticalArrangement = Arrangement.spacedBy(17.dp)) {
+                    Text(if (english) "RENDER PIPELINE" else "রেন্ডার প্রক্রিয়া", color = NextCutPalette.TextPrimary, fontSize = 9.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.5.sp)
                     steps.forEachIndexed { index, step ->
                         val complete = index < phaseIndex
                         val active = index == phaseIndex
                         Row(verticalAlignment = Alignment.CenterVertically) {
-                            Box(Modifier.size(39.dp).clip(RoundedCornerShape(13.dp)).background(if (complete) Color(0x2255E0B5) else if (active) Color(0x335D8CFF) else Color(0x1FFFFFFF)).border(1.dp, if (complete) Color(0x6655E0B5) else if (active) Color(0x66FDD40D) else Color(0x22FFFFFF), RoundedCornerShape(13.dp)), contentAlignment = Alignment.Center) {
+                            Box(Modifier.size(39.dp).clip(RoundedCornerShape(13.dp)).background(if (complete) NextCutPalette.Lime.copy(alpha = 0.13f) else if (active) NextCutPalette.Lime.copy(alpha = 0.2f) else Color(0x1FFFFFFF)).border(1.dp, if (complete) NextCutPalette.Lime.copy(alpha = 0.4f) else if (active) NextCutPalette.Lime.copy(alpha = 0.4f) else Color(0x22FFFFFF), RoundedCornerShape(13.dp)), contentAlignment = Alignment.Center) {
                                 if (complete) Icon(Icons.Rounded.Check, null, tint = Mint, modifier = Modifier.size(19.dp))
-                                else Icon(step.third, null, tint = if (active) Color(0xFFFDD40D) else Color(0xFF93A1B7), modifier = Modifier.size(19.dp))
+                                else Icon(step.third, null, tint = if (active) NextCutPalette.Lime else NextCutPalette.TextMuted, modifier = Modifier.size(19.dp))
                             }
                             Spacer(Modifier.width(12.dp))
                             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                                Text(step.second, color = if (complete || active) Color.White else Color(0xFF93A1B7), fontSize = 13.sp, fontWeight = if (active) FontWeight.Bold else FontWeight.Medium)
-                                Text(if (complete) { if (english) "Completed" else "সম্পন্ন" } else if (active) { if (english) "In progress" else "চলছে" } else { if (english) "Waiting" else "অপেক্ষায়" }, color = if (complete) Mint else if (active) Color(0xFFFDD40D) else Color(0xFF93A1B7), fontSize = 9.sp)
+                                Text(step.second, color = if (complete || active) Color.White else NextCutPalette.TextMuted, fontSize = 13.sp, fontWeight = if (active) FontWeight.Bold else FontWeight.Medium)
+                                Text(if (complete) { if (english) "Completed" else "সম্পন্ন" } else if (active) { if (english) "In progress" else "চলছে" } else { if (english) "Waiting" else "অপেক্ষায়" }, color = if (complete) Mint else if (active) NextCutPalette.Lime else NextCutPalette.TextMuted, fontSize = 9.sp)
                             }
                             if (active) CircularProgressIndicator(Modifier.size(17.dp), color = ElectricBlue, strokeWidth = 2.dp)
                         }
@@ -744,7 +827,7 @@ private fun RenderProgressOverlay(progress: Int, status: String, english: Boolea
                 }
             }
             item {
-                Text(if (english) "Keep Next Cut open while your render is running." else "রেন্ডার চলার সময় Next Cut অ্যাপটি খোলা রাখো।", color = Color(0xFF93A1B7), fontSize = 10.sp)
+                Text(if (english) "You can leave Next Cut or lock your screen. Upload and rendering continue in the background." else "তুমি অ্যাপ থেকে বের হতে পারো বা স্ক্রিন লক করতে পারো। আপলোড ও রেন্ডার ব্যাকগ্রাউন্ডে চলতে থাকবে।", color = NextCutPalette.TextMuted, fontSize = 10.sp)
             }
         }
     }
@@ -758,179 +841,125 @@ private fun HomePage(
     renderedFile: String?, onStartRender: () -> Unit
 ) {
     LazyColumn(
-        Modifier.fillMaxSize().padding(horizontal = 20.dp),
-        contentPadding = PaddingValues(top = 24.dp, bottom = 24.dp),
-        verticalArrangement = Arrangement.spacedBy(20.dp)
+        Modifier.fillMaxSize().padding(horizontal = 18.dp),
+        contentPadding = PaddingValues(top = 22.dp, bottom = 28.dp),
+        verticalArrangement = Arrangement.spacedBy(16.dp)
     ) {
         item {
-            Row(
-                Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp))
-                    .background(if (dark) Color(0xFF292C34) else Color(0xFFF9FAFC))
-                    .border(1.dp, if (dark) Color(0xFF414650) else Color.White, RoundedCornerShape(16.dp))
-                    .padding(horizontal = 13.dp, vertical = 11.dp),
-                verticalAlignment = Alignment.CenterVertically
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                Box(Modifier.size(38.dp).clip(CircleShape).background(NextCutPalette.Lime), contentAlignment = Alignment.Center) {
+                    Text("N", color = NextCutPalette.Background, fontSize = 22.sp, fontWeight = FontWeight.Black)
+                }
+                Spacer(Modifier.width(10.dp))
+                Text("Next Cut", fontSize = 21.sp, fontWeight = FontWeight.Bold, color = NextCutPalette.TextPrimary)
+                Spacer(Modifier.weight(1f))
+                Row(Modifier.clip(CircleShape).background(NextCutPalette.SurfaceElevated).padding(horizontal = 11.dp, vertical = 7.dp),
+                    verticalAlignment = Alignment.CenterVertically) {
+                    Box(Modifier.size(7.dp).clip(CircleShape).background(NextCutPalette.Lime))
+                    Spacer(Modifier.width(7.dp))
+                    Text(if (english) "READY" else "প্রস্তুত", color = NextCutPalette.TextPrimary, fontSize = 10.sp, fontWeight = FontWeight.SemiBold)
+                }
+            }
+        }
+        item {
+            Column(
+                Modifier.fillMaxWidth().clip(RoundedCornerShape(30.dp))
+                    .background(NextCutPalette.Surface).border(1.dp, NextCutPalette.Border, RoundedCornerShape(30.dp))
+                    .padding(horizontal = 20.dp, vertical = 24.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(13.dp)
             ) {
-                MacTrafficLights()
-                Spacer(Modifier.weight(1f))
-                Text("NEXT CUT STUDIO", color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    fontSize = 10.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.3.sp)
-                Spacer(Modifier.weight(1f))
-                Icon(Icons.Rounded.MoreHoriz, null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
-            }
-        }
-        item {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Box(Modifier.size(48.dp).clip(RoundedCornerShape(16.dp)).background(Brush.linearGradient(listOf(ElectricBlue, Violet))), contentAlignment = Alignment.Center) {
-                    Text("N", color = Color.White, fontSize = 29.sp, fontWeight = FontWeight.Black)
-                }
-                Spacer(Modifier.width(12.dp))
-                Column(Modifier.weight(1f)) {
-                    Text("NEXT CUT", fontWeight = FontWeight.ExtraBold, letterSpacing = 2.5.sp, fontSize = 17.sp)
-                    Text(if (english) "CREATIVE RENDER STUDIO" else "ক্রিয়েটিভ রেন্ডার স্টুডিও", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 9.sp, letterSpacing = 1.4.sp)
-                }
-                Box(Modifier.clip(CircleShape).background(Color(0x1F55E0B5)).border(1.dp, Color(0x4455E0B5), CircleShape).padding(horizontal = 11.dp, vertical = 7.dp)) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Box(Modifier.size(6.dp).clip(CircleShape).background(Mint))
-                        Spacer(Modifier.width(6.dp))
-                        Text(if (english) "READY" else "প্রস্তুত", color = Mint, fontSize = 10.sp, fontWeight = FontWeight.Bold)
-                    }
-                }
-            }
-        }
-        item {
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text(if (english) "Make every frame\nfeel cinematic." else "প্রতিটি ফ্রেমে আনো\nসিনেমাটিক ছোঁয়া।", fontSize = 34.sp, lineHeight = 39.sp, fontWeight = FontWeight.Bold, letterSpacing = (-.8).sp)
-                Text(if (english) "Your creative workspace for beautiful video renders." else "তোমার ভিডিওকে আরও সুন্দরভাবে তৈরি করার ক্রিয়েটিভ ওয়ার্কস্পেস।", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 13.sp, lineHeight = 19.sp)
-            }
-        }
-        item {
-            GlassPanel(Modifier.fillMaxWidth(), radius = 30) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(5.dp)) {
-                        Text(if (english) "NEW PROJECT" else "নতুন প্রজেক্ট", color = ElectricBlue, fontSize = 10.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.7.sp)
-                        Text(if (english) "Start your next\nmasterpiece." else "তৈরি করো তোমার\nপরবর্তী মাস্টারপিস।", fontSize = 23.sp, lineHeight = 27.sp, fontWeight = FontWeight.Bold)
-                    }
-                    Box(Modifier.size(74.dp).clip(RoundedCornerShape(24.dp)).background(Brush.linearGradient(listOf(Color(0x554D7DFF), Color(0x448D63F7)))), contentAlignment = Alignment.Center) {
-                        Icon(Icons.Rounded.Movie, null, tint = Color(0xFFFDD40D), modifier = Modifier.size(39.dp))
-                    }
-                }
-                Spacer(Modifier.height(18.dp))
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-                    MiniInfoChip(Icons.Rounded.FolderZip, if (english) "Remotion ZIP" else "Remotion ZIP")
-                    MiniInfoChip(Icons.Rounded.FactCheck, if (english) "Project check" else "প্রজেক্ট যাচাই")
-                }
-            }
-        }
-        item {
-            GlassPanel(Modifier.fillMaxWidth(), radius = 28) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Box(Modifier.size(42.dp).clip(RoundedCornerShape(14.dp)).background(Color(0x26FDD40D)), contentAlignment = Alignment.Center) {
-                        Icon(Icons.Rounded.FolderZip, null, tint = ElectricBlue, modifier = Modifier.size(23.dp))
-                    }
-                    Spacer(Modifier.width(11.dp))
-                    Column(Modifier.weight(1f)) {
-                        Text(if (english) "Project package" else "প্রজেক্ট প্যাকেজ", fontWeight = FontWeight.Bold, fontSize = 16.sp)
-                        Text(if (english) "Select your Remotion ZIP file" else "তোমার Remotion ZIP ফাইল নির্বাচন করো", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 11.sp)
-                    }
-                    Icon(Icons.Rounded.MoreHoriz, null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
-                }
-                Spacer(Modifier.height(16.dp))
-                OutlinedButton(
-                    onClick = onPick, modifier = Modifier.fillMaxWidth().height(52.dp),
-                    shape = RoundedCornerShape(17.dp), border = BorderStroke(1.dp, Color(0x66FDD40D)),
-                    colors = ButtonDefaults.outlinedButtonColors(contentColor = ElectricBlue)
+                Text(
+                    if (rendering) (if (english) "Rendering" else "রেন্ডার চলছে")
+                    else if (zipName != null) (if (english) "Project selected" else "প্রজেক্ট নির্বাচন করা হয়েছে")
+                    else (if (english) "Ready to create?" else "ভিডিও তৈরি করতে প্রস্তুত?"),
+                    color = NextCutPalette.TextPrimary, fontSize = 24.sp, fontWeight = FontWeight.Bold
+                )
+                Text(
+                    if (rendering) (renderStatus ?: if (english) "Your video is being rendered." else "তোমার ভিডিও তৈরি হচ্ছে।")
+                    else if (zipName != null) zipName
+                    else if (english) "Choose a project ZIP to get started."
+                    else "শুরু করতে প্রজেক্ট ZIP নির্বাচন করো।",
+                    color = NextCutPalette.TextSecondary, fontSize = 12.sp, maxLines = 2, overflow = TextOverflow.Ellipsis
+                )
+                Box(
+                    Modifier.size(148.dp).clip(CircleShape).background(NextCutPalette.Circle)
+                        .border(1.dp, NextCutPalette.Border, CircleShape)
+                        .clickable(enabled = !rendering) { if (zipName == null) onPick() else onValidate() },
+                    contentAlignment = Alignment.Center
                 ) {
-                    Icon(Icons.Rounded.Add, null)
-                    Spacer(Modifier.width(8.dp))
-                    Text(if (english) "Choose project ZIP" else "প্রজেক্ট ZIP নির্বাচন", fontWeight = FontWeight.SemiBold)
-                }
-                AnimatedVisibility(zipName != null, enter = fadeIn(tween(220)) + scaleIn(tween(220))) {
-                    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                        Spacer(Modifier.height(4.dp))
-                        Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(15.dp)).background(Color(0x1DFDD40D)).padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
-                            Icon(Icons.Rounded.InsertDriveFile, null, tint = ElectricBlue)
-                            Spacer(Modifier.width(9.dp))
-                            Text(zipName.orEmpty(), Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis, fontSize = 12.sp)
-                            Icon(Icons.Rounded.CheckCircle, null, tint = Mint)
-                        }
-                        Button(
-                            onClick = onValidate, enabled = !validating, modifier = Modifier.fillMaxWidth().height(52.dp),
-                            shape = RoundedCornerShape(17.dp), colors = ButtonDefaults.buttonColors(containerColor = ElectricBlue)
-                        ) {
-                            if (validating) CircularProgressIndicator(Modifier.size(18.dp), color = Color.White, strokeWidth = 2.dp)
-                            else Icon(Icons.Rounded.Verified, null)
-                            Spacer(Modifier.width(8.dp))
-                            Text(if (english) "Validate project" else "প্রজেক্ট যাচাই করো", fontWeight = FontWeight.Bold)
-                        }
-                        AnimatedVisibility(validation != null) {
-                            Text(validation.orEmpty(), color = if (validation.orEmpty().startsWith("ZIP পরীক্ষা সফল")) Mint else Color(0xFFFF8E9C), fontSize = 11.sp, lineHeight = 16.sp)
-                        }
-                        if (validation.orEmpty().startsWith("ZIP পরীক্ষা সফল")) {
-                            Spacer(Modifier.height(2.dp))
-                            Button(
-                                onClick = onStartRender, enabled = !rendering,
-                                modifier = Modifier.fillMaxWidth().height(52.dp),
-                                shape = RoundedCornerShape(17.dp),
-                                colors = ButtonDefaults.buttonColors(containerColor = Mint, contentColor = Color(0xFF0B0F17))
-                            ) {
-                                if (rendering) CircularProgressIndicator(Modifier.size(18.dp), color = Color(0xFF0B0F17), strokeWidth = 2.dp)
-                                else Icon(Icons.Rounded.CloudUpload, null)
-                                Spacer(Modifier.width(8.dp))
-                                Text(if (rendering) (if (english) "Rendering…" else "রেন্ডার হচ্ছে…") else (if (english) "Upload & Render MP4" else "আপলোড করে ভিডিও তৈরি করো"), fontWeight = FontWeight.Bold)
-                            }
-                            if (!githubConnected && !rendering) {
-                                Text(if (english) "Connect GitHub in Settings to start rendering." else "রেন্ডার শুরু করতে Settings থেকে GitHub সংযুক্ত করো।", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 10.sp)
-                            }
-                        }
-                        AnimatedVisibility(renderStatus != null) {
-                            Column(verticalArrangement = Arrangement.spacedBy(7.dp)) {
-                                Text(renderStatus.orEmpty(), color = if (renderedFile != null) Mint else MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 11.sp, lineHeight = 16.sp)
-                                if (rendering) {
-                                    if (renderProgress > 0) {
-                                        LinearProgressIndicator(
-                                            progress = { renderProgress / 100f },
-                                            modifier = Modifier.fillMaxWidth().height(7.dp).clip(CircleShape),
-                                            color = ElectricBlue,
-                                            trackColor = Color(0x334B5D7A)
-                                        )
-                                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                                            Text(if (english) "LIVE RENDER PROGRESS" else "লাইভ রেন্ডার অগ্রগতি", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 9.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.sp)
-                                            Text("$renderProgress%", color = Mint, fontSize = 14.sp, fontWeight = FontWeight.ExtraBold)
-                                        }
-                                    } else {
-                                        LinearProgressIndicator(Modifier.fillMaxWidth(), color = ElectricBlue)
-                                        Text(if (english) "Preparing cloud render…" else "ক্লাউড রেন্ডার প্রস্তুত হচ্ছে…", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 10.sp)
-                                    }
-                                }
-                                if (renderedFile != null) Text(if (english) "Preview ready. Open the Render tab to watch and save your video." else "প্রিভিউ তৈরি। Render ট্যাবে গিয়ে ভিডিও দেখে তারপর সেভ করো।", color = Mint, fontSize = 10.sp, lineHeight = 15.sp)
-                            }
-                        }
+                    if (validating || rendering) {
+                        CircularProgressIndicator(Modifier.size(58.dp), color = NextCutPalette.Lime, strokeWidth = 3.dp)
+                    } else {
+                        Icon(if (zipName == null) Icons.Rounded.FolderOpen else Icons.Rounded.Movie,
+                            null, tint = Color.White, modifier = Modifier.size(54.dp))
                     }
                 }
-                Spacer(Modifier.height(14.dp))
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Icon(Icons.Rounded.Lock, null, tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(14.dp))
-                    Spacer(Modifier.width(6.dp))
-                    Text(if (english) "Your project stays on this device until upload is enabled." else "Upload চালু না হওয়া পর্যন্ত তোমার প্রজেক্ট ফোনেই থাকবে।", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 10.sp, lineHeight = 14.sp)
+                Text(
+                    if (zipName == null) (if (english) "CHOOSE PROJECT ZIP" else "ZIP নির্বাচন করো")
+                    else if (validation.orEmpty().startsWith("ZIP পরীক্ষা সফল")) (if (english) "PROJECT VALIDATED" else "প্রজেক্ট যাচাই হয়েছে")
+                    else (if (english) "TAP TO VALIDATE" else "যাচাই করতে ট্যাপ করো"),
+                    color = NextCutPalette.Lime, fontSize = 11.sp, fontWeight = FontWeight.Bold
+                )
+                Text(
+                    if (english) "Select · Validate · Render" else "নির্বাচন · যাচাই · রেন্ডার",
+                    color = NextCutPalette.TextSecondary, fontSize = 11.sp
+                )
+                if (zipName != null) {
+                    OutlinedButton(
+                        onClick = onPick, modifier = Modifier.fillMaxWidth().height(48.dp),
+                        shape = CircleShape, border = BorderStroke(1.dp, NextCutPalette.Border),
+                        colors = ButtonDefaults.outlinedButtonColors(contentColor = NextCutPalette.TextPrimary)
+                    ) {
+                        Icon(Icons.Rounded.FolderOpen, null)
+                        Spacer(Modifier.width(8.dp))
+                        Text(if (english) "Change ZIP" else "ZIP পরিবর্তন")
+                    }
+                    Button(
+                        onClick = onValidate, enabled = !validating && !rendering,
+                        modifier = Modifier.fillMaxWidth().height(50.dp), shape = CircleShape,
+                        colors = ButtonDefaults.buttonColors(containerColor = NextCutPalette.SurfaceElevated, contentColor = NextCutPalette.TextPrimary)
+                    ) {
+                        if (validating) CircularProgressIndicator(Modifier.size(17.dp), strokeWidth = 2.dp)
+                        else Icon(Icons.Rounded.Verified, null)
+                        Spacer(Modifier.width(8.dp))
+                        Text(if (english) "Validate project" else "প্রজেক্ট যাচাই")
+                    }
+                    if (validation != null) {
+                        Text(validation, color = if (validation.startsWith("ZIP পরীক্ষা সফল")) NextCutPalette.Lime else Color(0xFFFF8E9C),
+                            fontSize = 11.sp, lineHeight = 16.sp)
+                    }
+                    if (validation.orEmpty().startsWith("ZIP পরীক্ষা সফল")) {
+                        Button(
+                            onClick = onStartRender, enabled = !rendering,
+                            modifier = Modifier.fillMaxWidth().height(54.dp), shape = CircleShape,
+                            colors = ButtonDefaults.buttonColors(containerColor = NextCutPalette.Lime, contentColor = NextCutPalette.Background)
+                        ) {
+                            Icon(Icons.Rounded.CloudUpload, null)
+                            Spacer(Modifier.width(8.dp))
+                            Text(if (rendering) (if (english) "Rendering…" else "রেন্ডার হচ্ছে…")
+                                else (if (english) "Start render" else "রেন্ডার শুরু"), fontWeight = FontWeight.Bold)
+                        }
+                    }
+                } else {
+                    TextButton(onClick = onPick) {
+                        Text(if (english) "Choose project ZIP" else "প্রজেক্ট ZIP নির্বাচন", color = NextCutPalette.TextSecondary)
+                    }
                 }
-            }
-        }
-        item {
-            Text(if (english) "WORKFLOW" else "কাজের ধাপ", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 10.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.8.sp)
-            Row(horizontalArrangement = Arrangement.spacedBy(9.dp)) {
-                WorkflowStep("01", if (english) "Select" else "নির্বাচন", Icons.Rounded.FolderOpen, Modifier.weight(1f))
-                WorkflowStep("02", if (english) "Validate" else "যাচাই", Icons.Rounded.FactCheck, Modifier.weight(1f))
-                WorkflowStep("03", if (english) "Render" else "রেন্ডার", Icons.Rounded.AutoAwesome, Modifier.weight(1f))
-            }
-        }
-        item {
-            GlassPanel(Modifier.fillMaxWidth(), radius = 22) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Icon(Icons.Rounded.TipsAndUpdates, null, tint = Violet, modifier = Modifier.size(23.dp))
-                    Spacer(Modifier.width(10.dp))
-                    Column {
-                        Text(if (english) "A little note" else "ছোট্ট একটি কথা", fontWeight = FontWeight.Bold, fontSize = 13.sp)
-                        Text(if (english) "Your ZIP is validated on-device, then uploaded securely to GitHub Actions for cloud rendering." else "ZIP ফোনে যাচাই হওয়ার পর GitHub Actions-এ আপলোড হয় এবং ক্লাউডে ভিডিও রেন্ডার হয়।", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 10.sp, lineHeight = 15.sp)
+                if (!githubConnected && !rendering) {
+                    Text(if (english) "Connect GitHub in Settings to render." else "রেন্ডার করতে Settings থেকে GitHub যুক্ত করো।",
+                        color = NextCutPalette.TextSecondary, fontSize = 10.sp)
+                }
+                AnimatedVisibility(renderStatus != null) {
+                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                        Text(renderStatus.orEmpty(), color = NextCutPalette.TextSecondary, fontSize = 11.sp)
+                        if (rendering) LinearProgressIndicator(
+                            progress = { renderProgress.coerceIn(0, 100) / 100f },
+                            modifier = Modifier.fillMaxWidth().height(6.dp).clip(CircleShape),
+                            color = NextCutPalette.Lime, trackColor = NextCutPalette.Border
+                        )
+                        if (renderedFile != null) Text(if (english) "Preview ready in Render." else "Render ট্যাবে ভিডিও প্রস্তুত।",
+                            color = NextCutPalette.Lime, fontSize = 10.sp)
                     }
                 }
             }
@@ -941,7 +970,7 @@ private fun HomePage(
 @Composable
 private fun MiniInfoChip(icon: androidx.compose.ui.graphics.vector.ImageVector, label: String) {
     Row(Modifier.clip(CircleShape).background(Color(0x1CFFFFFF)).padding(horizontal = 10.dp, vertical = 7.dp), verticalAlignment = Alignment.CenterVertically) {
-        Icon(icon, null, tint = Color(0xFFFDD40D), modifier = Modifier.size(14.dp))
+        Icon(icon, null, tint = NextCutPalette.Lime, modifier = Modifier.size(14.dp))
         Spacer(Modifier.width(5.dp))
         Text(label, fontSize = 10.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
     }
@@ -952,67 +981,284 @@ private fun WorkflowStep(number: String, label: String, icon: androidx.compose.u
     GlassPanel(modifier, radius = 18) {
         Text(number, color = ElectricBlue, fontSize = 10.sp, fontWeight = FontWeight.Bold)
         Spacer(Modifier.height(10.dp))
-        Icon(icon, null, tint = Color(0xFFFDD40D), modifier = Modifier.size(22.dp))
+        Icon(icon, null, tint = NextCutPalette.Lime, modifier = Modifier.size(22.dp))
         Spacer(Modifier.height(7.dp))
         Text(label, fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
     }
 }
 
 @Composable
-private fun ProjectsPage(english: Boolean, dark: Boolean, zipName: String?, validation: String?) {
-    LazyColumn(Modifier.fillMaxSize().padding(horizontal = 20.dp), contentPadding = PaddingValues(top = 28.dp, bottom = 24.dp), verticalArrangement = Arrangement.spacedBy(18.dp)) {
-        item {
-            Text(if (english) "Your projects" else "তোমার প্রজেক্ট", fontSize = 29.sp, fontWeight = FontWeight.Bold)
-            Text(if (english) "A home for your creative work." else "তোমার তৈরি করা কাজের ঠিকানা।", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 12.sp)
+private fun ProjectsPage(english: Boolean, dark: Boolean, zipName: String?, validation: String?, token: String?) {
+    var releases by remember { mutableStateOf<List<NextCutProjectRelease>>(emptyList()) }
+    var loading by remember { mutableStateOf(false) }
+    var loadError by remember { mutableStateOf<String?>(null) }
+    var refreshKey by remember { mutableIntStateOf(0) }
+    var selectedRelease by remember { mutableStateOf<NextCutProjectRelease?>(null) }
+    var searchQuery by remember { mutableStateOf("") }
+    val context = androidx.compose.ui.platform.LocalContext.current
+    val filteredReleases = remember(releases, searchQuery) {
+        if (searchQuery.isBlank()) releases
+        else releases.filter { it.title.contains(searchQuery.trim(), ignoreCase = true) }
+    }
+
+    LaunchedEffect(token, refreshKey) {
+        if (token.isNullOrBlank()) {
+            releases = emptyList()
+            loadError = if (english) "Connect GitHub in Settings to view your render library." else "রেন্ডার লাইব্রেরি দেখতে Settings থেকে GitHub সংযুক্ত করো।"
+            return@LaunchedEffect
         }
+        while (true) {
+            loading = true
+            loadError = null
+            try {
+                releases = GitHubRepositoryClient.fetchRenderReleases(token)
+            } catch (e: Exception) {
+                loadError = e.message?.take(220) ?: if (english) "Could not load releases." else "রিলিজ লোড করা যায়নি।"
+            } finally {
+                loading = false
+            }
+            delay(60_000)
+        }
+    }
+
+    LazyColumn(Modifier.fillMaxSize().padding(horizontal = 18.dp),
+        contentPadding = PaddingValues(top = 26.dp, bottom = 28.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
         item {
-            GlassPanel(Modifier.fillMaxWidth(), radius = 26) {
-                Box(Modifier.fillMaxWidth().height(142.dp).clip(RoundedCornerShape(19.dp)).background(Brush.linearGradient(listOf(Color(0xFF121826), Color(0xFF182133), Color(0xFF121826)))), contentAlignment = Alignment.Center) {
-                    Icon(Icons.Rounded.MovieFilter, null, tint = Color(0xFFFDD40D), modifier = Modifier.size(48.dp))
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f)) {
+                    Text(if (english) "Projects" else "প্রজেক্ট", fontSize = 29.sp, fontWeight = FontWeight.Bold)
+                    Text(if (english) "Your complete video library." else "তোমার তৈরি করা সব ভিডিও এক জায়গায়।",
+                        color = NextCutPalette.TextSecondary, fontSize = 12.sp)
                 }
-                Spacer(Modifier.height(14.dp))
-                Text(if (english) "Render library" else "রেন্ডার লাইব্রেরি", fontWeight = FontWeight.Bold, fontSize = 17.sp)
-                Text(if (english) "Your completed videos will appear here." else "তোমার তৈরি হওয়া ভিডিওগুলো এখানে দেখা যাবে।", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 11.sp)
+                IconButton(onClick = { refreshKey++ }, enabled = !loading) {
+                    Icon(Icons.Rounded.Refresh, contentDescription = if (english) "Refresh" else "রিফ্রেশ", tint = NextCutPalette.Lime)
+                }
             }
         }
         item {
-            if (zipName != null) {
-                GlassPanel(Modifier.fillMaxWidth(), radius = 22) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Icon(Icons.Rounded.FolderZip, null, tint = ElectricBlue, modifier = Modifier.size(26.dp))
-                        Spacer(Modifier.width(10.dp))
-                        Column(Modifier.weight(1f)) {
-                            Text(zipName, maxLines = 1, overflow = TextOverflow.Ellipsis, fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
-                            Text(validation ?: if (english) "Selected on device" else "ফোনে নির্বাচন করা হয়েছে", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 10.sp)
+            OutlinedTextField(
+                value = searchQuery,
+                onValueChange = { searchQuery = it },
+                modifier = Modifier.fillMaxWidth(),
+                singleLine = true,
+                shape = RoundedCornerShape(18.dp),
+                placeholder = { Text(if (english) "Search your videos…" else "ভিডিও খুঁজে দেখো…", fontSize = 12.sp) },
+                leadingIcon = { Icon(Icons.Rounded.Search, null, tint = NextCutPalette.TextSecondary) },
+                trailingIcon = {
+                    if (searchQuery.isNotEmpty()) IconButton(onClick = { searchQuery = "" }) {
+                        Icon(Icons.Rounded.Close, contentDescription = if (english) "Clear search" else "সার্চ মুছো")
+                    }
+                },
+                colors = OutlinedTextFieldDefaults.colors(
+                    focusedBorderColor = NextCutPalette.Lime,
+                    unfocusedBorderColor = NextCutPalette.Border,
+                    cursorColor = NextCutPalette.Lime
+                )
+            )
+        }
+        item {
+            GlassPanel(Modifier.fillMaxWidth()) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Icon(Icons.Rounded.VideoLibrary, null, tint = NextCutPalette.Lime, modifier = Modifier.size(25.dp))
+                    Spacer(Modifier.width(11.dp))
+                    Column(Modifier.weight(1f)) {
+                        Text(if (english) "Render library" else "ভিডিও লাইব্রেরি", fontWeight = FontWeight.Bold, fontSize = 16.sp)
+                        Text(
+                            if (english) "${releases.size} videos · All published render releases" else "${releases.size}টি ভিডিও · সব প্রকাশিত Render Release",
+                            color = NextCutPalette.TextSecondary, fontSize = 11.sp
+                        )
+                    }
+                    if (loading) CircularProgressIndicator(Modifier.size(20.dp), color = NextCutPalette.Lime, strokeWidth = 2.dp)
+                }
+            }
+        }
+        if (zipName != null) item {
+            GlassPanel(Modifier.fillMaxWidth()) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Icon(Icons.Rounded.FolderZip, null, tint = NextCutPalette.Lime, modifier = Modifier.size(23.dp))
+                    Spacer(Modifier.width(10.dp))
+                    Column(Modifier.weight(1f)) {
+                        Text(zipName, maxLines = 1, overflow = TextOverflow.Ellipsis, fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
+                        Text(validation ?: if (english) "Selected on device" else "ফোনে নির্বাচন করা হয়েছে",
+                            color = NextCutPalette.TextSecondary, fontSize = 10.sp)
+                    }
+                }
+            }
+        }
+        if (loadError != null) item {
+            GlassPanel(Modifier.fillMaxWidth()) {
+                Icon(Icons.Rounded.CloudOff, null, tint = Color(0xFFFF8A80), modifier = Modifier.size(26.dp))
+                Spacer(Modifier.height(8.dp))
+                Text(loadError.orEmpty(), color = NextCutPalette.TextSecondary, fontSize = 12.sp, lineHeight = 18.sp)
+                Spacer(Modifier.height(10.dp))
+                OutlinedButton(onClick = { refreshKey++ }, enabled = !loading) {
+                    Icon(Icons.Rounded.Refresh, null)
+                    Spacer(Modifier.width(6.dp))
+                    Text(if (english) "Try again" else "আবার চেষ্টা করো")
+                }
+            }
+        }
+        if (!loading && loadError == null && releases.isEmpty()) item {
+            Box(Modifier.fillMaxWidth().padding(vertical = 38.dp), contentAlignment = Alignment.Center) {
+                Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                    Icon(Icons.Rounded.VideoLibrary, null, tint = NextCutPalette.TextSecondary, modifier = Modifier.size(48.dp))
+                    Spacer(Modifier.height(12.dp))
+                    Text(if (english) "No rendered videos yet" else "এখনো কোনো Render করা ভিডিও নেই",
+                        color = NextCutPalette.TextSecondary, fontSize = 13.sp)
+                    Text(if (english) "Your completed renders will appear here automatically." else "রেন্ডার শেষ হলেই ভিডিও এখানে চলে আসবে।",
+                        color = NextCutPalette.TextSecondary, fontSize = 11.sp)
+                }
+            }
+        }
+        if (releases.isNotEmpty() && filteredReleases.isEmpty()) item {
+            Box(Modifier.fillMaxWidth().padding(vertical = 26.dp), contentAlignment = Alignment.Center) {
+                Text(if (english) "No videos match this search." else "এই নামে কোনো ভিডিও পাওয়া যায়নি।", color = NextCutPalette.TextSecondary, fontSize = 12.sp)
+            }
+        }
+        items(filteredReleases.size) { index ->
+            val release = filteredReleases[index]
+            GlassPanel(Modifier.fillMaxWidth().clickable { selectedRelease = release }, radius = 22) {
+                Box(Modifier.fillMaxWidth().height(190.dp).clip(RoundedCornerShape(16.dp))) {
+                    if (!release.thumbnailUrl.isNullOrBlank()) {
+                        AsyncImage(
+                            model = release.thumbnailUrl,
+                            contentDescription = release.title,
+                            contentScale = ContentScale.Crop,
+                            modifier = Modifier.fillMaxSize()
+                        )
+                    } else {
+                        Box(Modifier.fillMaxSize().background(NextCutPalette.SurfaceElevated),
+                            contentAlignment = Alignment.Center) {
+                            Icon(Icons.Rounded.Movie, null, tint = NextCutPalette.Lime, modifier = Modifier.size(58.dp))
                         }
                     }
-                }
-            } else {
-                Box(Modifier.fillMaxWidth().padding(vertical = 24.dp), contentAlignment = Alignment.Center) {
-                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                        Icon(Icons.Rounded.VideoLibrary, null, tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(42.dp))
-                        Spacer(Modifier.height(10.dp))
-                        Text(if (english) "No rendered videos yet" else "এখনো কোনো রেন্ডার ভিডিও নেই", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 12.sp)
+                    Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.18f)), contentAlignment = Alignment.Center) {
+                        Box(Modifier.size(54.dp).background(Color.Black.copy(alpha = 0.62f), CircleShape),
+                            contentAlignment = Alignment.Center) {
+                            Icon(Icons.Rounded.PlayArrow, null, tint = Color.White, modifier = Modifier.size(38.dp))
+                        }
                     }
+                    Surface(
+                        modifier = Modifier.align(Alignment.BottomEnd).padding(10.dp),
+                        color = Color.Black.copy(alpha = 0.78f), shape = RoundedCornerShape(7.dp)
+                    ) {
+                        Text("MP4", modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
+                            color = Color.White, fontSize = 10.sp, fontWeight = FontWeight.Bold)
+                    }
+                }
+                Spacer(Modifier.height(12.dp))
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Column(Modifier.weight(1f)) {
+                        Text(release.title, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                            fontWeight = FontWeight.Bold, fontSize = 15.sp)
+                        Text(
+                            release.publishedAt.take(10) + "  ·  " + String.format(java.util.Locale.US, "%.1f MB", release.sizeBytes / (1024.0 * 1024.0)),
+                            color = NextCutPalette.TextSecondary, fontSize = 11.sp
+                        )
+                    }
+                    Icon(Icons.Rounded.PlayCircle, null, tint = NextCutPalette.Lime, modifier = Modifier.size(30.dp))
                 }
             }
         }
+    }
+
+    selectedRelease?.let { release ->
+        val player = remember(release.videoUrl) {
+            ExoPlayer.Builder(context).build().apply {
+                setMediaItem(MediaItem.fromUri(Uri.parse(release.videoUrl)))
+                prepare()
+                playWhenReady = true
+            }
+        }
+        DisposableEffect(player) { onDispose { player.release() } }
+        AlertDialog(
+            onDismissRequest = { selectedRelease = null },
+            title = { Text(release.title, maxLines = 1, overflow = TextOverflow.Ellipsis) },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    AndroidView(
+                        factory = { viewContext ->
+                            PlayerView(viewContext).apply {
+                                this.player = player
+                                useController = true
+                                controllerAutoShow = true
+                            }
+                        },
+                        update = { it.player = player },
+                        modifier = Modifier.fillMaxWidth().aspectRatio(16f / 9f).clip(RoundedCornerShape(14.dp))
+                    )
+                    Text(
+                        if (english) "Streaming preview · ${release.publishedAt.take(10)}" else "অনলাইন প্রিভিউ · ${release.publishedAt.take(10)}",
+                        color = NextCutPalette.TextSecondary, fontSize = 11.sp
+                    )
+                }
+            },
+            confirmButton = {
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                    TextButton(onClick = { selectedRelease = null }) {
+                        Text(if (english) "Close" else "বন্ধ করো")
+                    }
+                    Button(onClick = {
+                        val request = OneTimeWorkRequestBuilder<SaveRenderedVideoWorker>()
+                            .setConstraints(
+                                Constraints.Builder().setRequiredNetworkType(NetworkType.CONNECTED).build()
+                            )
+                            .setBackoffCriteria(BackoffPolicy.EXPONENTIAL, 30, java.util.concurrent.TimeUnit.SECONDS)
+                            .setInputData(workDataOf(SaveRenderedVideoWorker.KEY_DOWNLOAD_URL to release.videoUrl))
+                            .addTag("nextcut-mp4-download").build()
+                        WorkManager.getInstance(context).enqueue(request)
+                        selectedRelease = null
+                        Toast.makeText(context, if (english) "Video download started." else "ভিডিও ডাউনলোড শুরু হয়েছে।", Toast.LENGTH_SHORT).show()
+                    }) {
+                        Icon(Icons.Rounded.Download, null)
+                        Spacer(Modifier.width(5.dp))
+                        Text(if (english) "Download" else "ডাউনলোড")
+                    }
+                }
+            },
+            containerColor = NextCutPalette.Surface,
+            titleContentColor = NextCutPalette.TextPrimary,
+            textContentColor = NextCutPalette.TextSecondary
+        )
     }
 }
 
 @Composable
 private fun RenderStatusPage(
     english: Boolean, rendering: Boolean, progress: Int, status: String?,
-    renderedFile: String?, workState: String, renderPhase: String,
-    uploadProgress: Int, uploadedBytes: Long, uploadTotalBytes: Long,
-    onSaveRenderedFile: (String) -> Unit
+    previewUrl: String?, workState: String, token: String?, renderPhase: String,
+    uploadProgress: Int, uploadedBytes: Long, uploadTotalBytes: Long, runnerProgress: String,
+    onSaveRenderedFile: (String) -> Unit,
+    onCancelRender: () -> Unit
 ) {
+    var showCancelConfirm by remember { mutableStateOf(false) }
+    var cloudJobs by remember { mutableStateOf<List<NextCutCloudJob>>(emptyList()) }
+    var cloudReleases by remember { mutableStateOf<List<NextCutProjectRelease>>(emptyList()) }
+    var cloudHistoryLoading by remember { mutableStateOf(false) }
+    var cloudHistoryError by remember { mutableStateOf<String?>(null) }
+    var cloudHistoryRefresh by remember { mutableIntStateOf(0) }
+    var selectedCloudRelease by remember { mutableStateOf<NextCutProjectRelease?>(null) }
     val context = androidx.compose.ui.platform.LocalContext.current
-    val previewFile = renderedFile?.let(::File)?.takeIf { it.exists() && it.length() > 0L }
-    val player = remember(previewFile?.absolutePath) {
-        previewFile?.let { file ->
+    LaunchedEffect(token, cloudHistoryRefresh) {
+        if (token.isNullOrBlank()) return@LaunchedEffect
+        while (true) {
+            cloudHistoryLoading = true
+            cloudHistoryError = null
+            try {
+                cloudJobs = GitHubRepositoryClient.fetchRecentCloudJobs(token)
+                cloudReleases = GitHubRepositoryClient.fetchRenderReleases(token)
+            } catch (e: Exception) {
+                cloudHistoryError = e.message?.take(180) ?: "Cloud history could not be loaded."
+            } finally {
+                cloudHistoryLoading = false
+            }
+            delay(30_000)
+        }
+    }
+    val player = remember(previewUrl) {
+        previewUrl?.let { url ->
             ExoPlayer.Builder(context).build().apply {
-                setMediaItem(MediaItem.fromUri(Uri.fromFile(file)))
+                setMediaItem(MediaItem.fromUri(Uri.parse(url)))
                 prepare()
                 playWhenReady = false
             }
@@ -1020,10 +1266,122 @@ private fun RenderStatusPage(
     }
     DisposableEffect(player) { onDispose { player?.release() } }
     val safeProgress = progress.coerceIn(0, 100)
+    val runnerItems = remember(runnerProgress) {
+        runCatching {
+            val array = org.json.JSONArray(runnerProgress)
+            (0 until array.length()).mapNotNull { index ->
+                array.optJSONObject(index)?.let { item ->
+                    Triple(item.optInt("runner", index + 1), item.optInt("progress", 0).coerceIn(0, 100), item.optString("status", "queued"))
+                }
+            }
+        }.getOrDefault(emptyList())
+    }
     LazyColumn(Modifier.fillMaxSize().padding(horizontal = 20.dp), contentPadding = PaddingValues(top = 28.dp, bottom = 30.dp), verticalArrangement = Arrangement.spacedBy(18.dp)) {
         item {
-            Text(if (english) "Render status" else "রেন্ডার স্ট্যাটাস", fontSize = 29.sp, fontWeight = FontWeight.Bold)
-            Text(if (english) "Saved by Android WorkManager. Your status remains after reopening the app." else "Android WorkManager-এ স্ট্যাটাস সংরক্ষিত থাকে। অ্যাপ বন্ধ করে আবার খুললেও এখানে দেখা যাবে।", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 12.sp, lineHeight = 18.sp)
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f)) {
+                    Text(if (english) "Render status" else "রেন্ডার স্ট্যাটাস", fontSize = 29.sp, fontWeight = FontWeight.Bold)
+                    Text(if (english) "Cloud jobs and saved renders sync from GitHub." else "GitHub থেকে ক্লাউড কাজ ও সংরক্ষিত ভিডিওর তথ্য আসবে।", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 11.sp)
+                }
+                IconButton(onClick = { cloudHistoryRefresh++ }, enabled = !cloudHistoryLoading) {
+                    if (cloudHistoryLoading) CircularProgressIndicator(Modifier.size(20.dp), color = NextCutPalette.Lime, strokeWidth = 2.dp)
+                    else Icon(Icons.Rounded.Refresh, contentDescription = "Refresh cloud history", tint = NextCutPalette.Lime)
+                }
+            }
+        }
+        if (cloudHistoryError != null) item {
+            Text(cloudHistoryError.orEmpty(), color = Color(0xFFFF8A80), fontSize = 10.sp)
+        }
+        if (cloudJobs.isNotEmpty()) item {
+            GlassPanel(Modifier.fillMaxWidth(), radius = 22) {
+                Text(if (english) "CLOUD RENDER HISTORY" else "ক্লাউড রেন্ডার হিস্ট্রি", color = NextCutPalette.Lime, fontSize = 10.sp, fontWeight = FontWeight.Bold)
+                cloudJobs.take(8).forEach { job ->
+                    Spacer(Modifier.height(9.dp))
+                    val done = job.status == "completed" && job.conclusion == "success"
+                    val activeCloud = job.status in setOf("in_progress", "queued", "pending", "requested", "waiting")
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Column(Modifier.weight(1f)) {
+                            Text(job.title, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                Text(
+                                job.message.ifBlank { job.createdAt.take(16).replace("T", " ") + " · " + if (job.status == "completed") job.conclusion else job.status },
+                                color = NextCutPalette.TextSecondary, fontSize = 10.sp, maxLines = 2, overflow = TextOverflow.Ellipsis
+                            )
+                        }
+                        Text(if (done) "DONE" else if (activeCloud) "${job.progressPercent}%" else job.conclusion.uppercase(),
+                            color = if (done) NextCutPalette.Lime else if (job.status == "completed") Color(0xFFFF8A80) else ElectricBlue,
+                            fontSize = 10.sp, fontWeight = FontWeight.Bold)
+                        Icon(if (done) Icons.Rounded.CheckCircle else if (job.status == "completed") Icons.Rounded.ErrorOutline else Icons.Rounded.CloudSync,
+                            null, tint = if (done) NextCutPalette.Lime else ElectricBlue, modifier = Modifier.size(21.dp))
+                    }
+                    if (activeCloud) {
+                        LinearProgressIndicator(
+                            progress = { job.progressPercent.coerceIn(0, 100) / 100f },
+                            modifier = Modifier.fillMaxWidth().padding(top = 7.dp).height(5.dp).clip(CircleShape),
+                            color = NextCutPalette.Lime, trackColor = NextCutPalette.Border
+                        )
+                        val jobRunnerItems = runCatching {
+                            val array = org.json.JSONArray(job.runnersJson)
+                            (0 until array.length()).mapNotNull { index ->
+                                array.optJSONObject(index)?.let { runner ->
+                                    Triple(runner.optInt("runner", index + 1), runner.optInt("progress", 0).coerceIn(0, 100), runner.optString("status", "queued"))
+                                }
+                            }
+                        }.getOrDefault(emptyList())
+                        if (jobRunnerItems.isNotEmpty()) {
+                            Text(if (english) "RUNNER PROGRESS" else "রানার অগ্রগতি", color = NextCutPalette.TextMuted, fontSize = 9.sp, fontWeight = FontWeight.Bold)
+                            jobRunnerItems.forEach { (runnerNumber, runnerPercent, runnerState) ->
+                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                    Text("R$runnerNumber", color = NextCutPalette.TextSecondary, fontSize = 9.sp, modifier = Modifier.width(26.dp))
+                                    LinearProgressIndicator(
+                                        progress = { runnerPercent / 100f },
+                                        modifier = Modifier.weight(1f).height(4.dp).clip(CircleShape),
+                                        color = if (runnerState == "completed") NextCutPalette.Lime else ElectricBlue,
+                                        trackColor = NextCutPalette.Border
+                                    )
+                                    Text("$runnerPercent%", color = NextCutPalette.TextSecondary, fontSize = 9.sp, modifier = Modifier.width(34.dp), textAlign = androidx.compose.ui.text.style.TextAlign.End)
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        if (cloudReleases.isNotEmpty()) item {
+            GlassPanel(Modifier.fillMaxWidth(), radius = 22) {
+                Text(if (english) "RECENT COMPLETED VIDEOS" else "সর্বশেষ সম্পন্ন ভিডিও", color = NextCutPalette.Lime, fontSize = 10.sp, fontWeight = FontWeight.Bold)
+                cloudReleases.take(3).forEach { release ->
+                    Spacer(Modifier.height(10.dp))
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Column(Modifier.weight(1f)) {
+                            Text(release.title, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            Text(release.publishedAt.take(10), color = NextCutPalette.TextSecondary, fontSize = 10.sp)
+                        }
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            TextButton(onClick = { selectedCloudRelease = release }) {
+                                Icon(Icons.Rounded.PlayArrow, null, tint = NextCutPalette.Lime)
+                                Text(if (english) "Preview" else "প্রিভিউ", color = NextCutPalette.Lime, fontSize = 10.sp)
+                            }
+                            TextButton(onClick = {
+                                val request = OneTimeWorkRequestBuilder<SaveRenderedVideoWorker>()
+                                    .setConstraints(
+                                Constraints.Builder().setRequiredNetworkType(NetworkType.CONNECTED).build()
+                            )
+                            .setBackoffCriteria(BackoffPolicy.EXPONENTIAL, 30, java.util.concurrent.TimeUnit.SECONDS)
+                            .setInputData(workDataOf(SaveRenderedVideoWorker.KEY_DOWNLOAD_URL to release.videoUrl))
+                                    .addTag("nextcut-mp4-download").build()
+                                WorkManager.getInstance(context).enqueue(request)
+                            }) {
+                                Icon(Icons.Rounded.Download, null, tint = NextCutPalette.Lime)
+                                Text(if (english) "Download" else "ডাউনলোড", color = NextCutPalette.Lime, fontSize = 10.sp)
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        item {
+            Text(if (english) "Cloud status is restored from GitHub when you reopen Next Cut. Local upload progress is kept by Android WorkManager." else "Next Cut আবার খুললে GitHub থেকে ক্লাউড স্ট্যাটাস ফিরে আসবে। ফোনের আপলোড অগ্রগতি Android WorkManager সংরক্ষণ করে।", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 12.sp, lineHeight = 18.sp)
         }
         if (renderPhase == "Uploading" || (uploadProgress == 100 && renderPhase == "Preparing project")) item {
             val uploadedLabel = String.format(java.util.Locale.US, "%.1f", uploadedBytes / (1024.0 * 1024.0))
@@ -1039,9 +1397,9 @@ private fun RenderStatusPage(
                     Text(if (uploadProgress >= 0) "$uploadProgress%" else "…", fontSize = 25.sp, fontWeight = FontWeight.ExtraBold, color = ElectricBlue)
                 }
                 if (uploadProgress >= 0) {
-                    LinearProgressIndicator(progress = { uploadProgress.coerceIn(0, 100) / 100f }, modifier = Modifier.fillMaxWidth().height(8.dp).clip(CircleShape), color = ElectricBlue, trackColor = Color(0x334B5D7A))
+                    LinearProgressIndicator(progress = { uploadProgress.coerceIn(0, 100) / 100f }, modifier = Modifier.fillMaxWidth().height(8.dp).clip(CircleShape), color = ElectricBlue, trackColor = NextCutPalette.Border)
                 } else {
-                    LinearProgressIndicator(modifier = Modifier.fillMaxWidth().height(8.dp).clip(CircleShape), color = ElectricBlue, trackColor = Color(0x334B5D7A))
+                    LinearProgressIndicator(modifier = Modifier.fillMaxWidth().height(8.dp).clip(CircleShape), color = ElectricBlue, trackColor = NextCutPalette.Border)
                 }
                 Text(
                     if (totalLabel != null) "$uploadedLabel MB / $totalLabel MB" else if (english) "$uploadedLabel MB uploaded · total size unavailable" else "$uploadedLabel MB আপলোড হয়েছে · মোট সাইজ পাওয়া যায়নি",
@@ -1059,10 +1417,59 @@ private fun RenderStatusPage(
                     if (rendering) CircularProgressIndicator(Modifier.size(34.dp), color = ElectricBlue, strokeWidth = 3.dp)
                     else Icon(if (workState == "SUCCEEDED") Icons.Rounded.CheckCircle else if (workState == "FAILED") Icons.Rounded.ErrorOutline else Icons.Rounded.CloudQueue, null, tint = if (workState == "SUCCEEDED") Mint else ElectricBlue, modifier = Modifier.size(38.dp))
                 }
-                LinearProgressIndicator(progress = { safeProgress / 100f }, modifier = Modifier.fillMaxWidth().height(9.dp).clip(CircleShape), color = if (workState == "FAILED") Color(0xFFFF7D8B) else ElectricBlue, trackColor = Color(0x334B5D7A))
+                LinearProgressIndicator(progress = { safeProgress / 100f }, modifier = Modifier.fillMaxWidth().height(9.dp).clip(CircleShape), color = if (workState == "FAILED") Color(0xFFFF7D8B) else ElectricBlue, trackColor = NextCutPalette.Border)
                 Spacer(Modifier.height(10.dp))
                 Text(status ?: if (english) "No render has been started yet." else "এখনো কোনো রেন্ডার শুরু করা হয়নি।", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 12.sp, lineHeight = 18.sp)
                 Text("WORK STATE · $workState", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 9.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.sp)
+                if (rendering) {
+                    Spacer(Modifier.height(12.dp))
+                    OutlinedButton(
+                        onClick = { showCancelConfirm = true },
+                        modifier = Modifier.fillMaxWidth(),
+                        shape = RoundedCornerShape(14.dp),
+                        colors = ButtonDefaults.outlinedButtonColors(contentColor = Color(0xFFFF7D8B)),
+                        border = BorderStroke(1.dp, Color(0xFFFF7D8B).copy(alpha = 0.65f))
+                    ) {
+                        Icon(Icons.Rounded.Cancel, null)
+                        Spacer(Modifier.width(7.dp))
+                        Text(if (english) "Cancel upload / render" else "আপলোড / রেন্ডার বাতিল করো", fontWeight = FontWeight.Bold)
+                    }
+                }
+            }
+        }
+        if (runnerItems.isNotEmpty()) item {
+            GlassPanel(Modifier.fillMaxWidth(), radius = 24) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Column(Modifier.weight(1f)) {
+                        Text(if (english) "PARALLEL RENDER RUNNERS" else "সমান্তরাল রেন্ডার রানার", color = NextCutPalette.Lime, fontSize = 10.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.2.sp)
+                        Text(if (english) "Live progress from all five workers" else "পাঁচটি Runner-এর বাস্তব অগ্রগতি", fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+                    }
+                    Text("${runnerItems.count { it.third == "completed" }}/5", color = NextCutPalette.Lime, fontSize = 18.sp, fontWeight = FontWeight.ExtraBold)
+                }
+                Spacer(Modifier.height(12.dp))
+                runnerItems.forEach { (number, percent, state) ->
+                    val completed = state == "completed"
+                    val active = state == "running"
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Box(Modifier.size(32.dp).clip(RoundedCornerShape(10.dp)).background(if (completed) NextCutPalette.Lime.copy(alpha = 0.16f) else NextCutPalette.SurfaceElevated), contentAlignment = Alignment.Center) {
+                            if (completed) Icon(Icons.Rounded.Check, null, tint = NextCutPalette.Lime, modifier = Modifier.size(17.dp))
+                            else Text(number.toString().padStart(2, '0'), color = if (active) NextCutPalette.Lime else NextCutPalette.TextSecondary, fontSize = 10.sp, fontWeight = FontWeight.Bold)
+                        }
+                        Spacer(Modifier.width(10.dp))
+                        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(5.dp)) {
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Text(if (english) "Runner $number" else "রানার $number", fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
+                                Spacer(Modifier.weight(1f))
+                                Text(if (completed) (if (english) "Done" else "সম্পন্ন") else if (active) (if (english) "Rendering" else "রেন্ডার হচ্ছে") else (if (english) "Waiting" else "অপেক্ষায়"), color = if (completed || active) NextCutPalette.Lime else NextCutPalette.TextMuted, fontSize = 9.sp)
+                                Spacer(Modifier.width(8.dp))
+                                Text("$percent%", color = NextCutPalette.TextPrimary, fontSize = 10.sp, fontWeight = FontWeight.Bold)
+                            }
+                            LinearProgressIndicator(progress = { percent / 100f }, modifier = Modifier.fillMaxWidth().height(5.dp).clip(CircleShape), color = NextCutPalette.Lime, trackColor = NextCutPalette.Border)
+                        }
+                    }
+                    if (number != runnerItems.last().first) Spacer(Modifier.height(12.dp))
+                }
+                Text(if (english) "Each runner renders a separate frame range. Percentages are reported by the cloud workers." else "প্রতিটি Runner আলাদা Frame Range রেন্ডার করে। শতাংশ সরাসরি Cloud Worker থেকে পাওয়া যায়।", color = NextCutPalette.TextMuted, fontSize = 9.sp, lineHeight = 14.sp)
             }
         }
         item {
@@ -1077,7 +1484,7 @@ private fun RenderStatusPage(
                 }
             }
         }
-        if (previewFile != null && player != null) item {
+        if (!previewUrl.isNullOrBlank() && player != null) item {
             GlassPanel(Modifier.fillMaxWidth(), radius = 24) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Icon(Icons.Rounded.Movie, null, tint = Mint, modifier = Modifier.size(22.dp))
@@ -1099,21 +1506,100 @@ private fun RenderStatusPage(
                     modifier = Modifier.fillMaxWidth().aspectRatio(16f / 9f).clip(RoundedCornerShape(16.dp))
                 )
                 Button(
-                    onClick = { onSaveRenderedFile(previewFile.absolutePath) },
+                    onClick = { onSaveRenderedFile(previewUrl) },
                     modifier = Modifier.fillMaxWidth().height(50.dp),
                     shape = RoundedCornerShape(16.dp),
-                    colors = ButtonDefaults.buttonColors(containerColor = Mint, contentColor = Color(0xFF0B0F17))
+                    colors = ButtonDefaults.buttonColors(containerColor = NextCutPalette.Lime, contentColor = NextCutPalette.Background)
                 ) {
                     Icon(Icons.Rounded.Download, null)
                     Spacer(Modifier.width(8.dp))
                     Text(if (english) "Download MP4" else "MP4 ডাউনলোড করো", fontWeight = FontWeight.Bold)
                 }
                 Text(
-                    if (english) "The preview stays inside Next Cut. Nothing is saved to your gallery until you tap Download MP4." else "প্রিভিউ শুধু Next Cut অ্যাপের ভেতরে থাকবে। তুমি Download MP4 না চাপা পর্যন্ত গ্যালারিতে কিছু সেভ হবে না।",
+                    if (english) "Preview streams from GitHub. The MP4 is not saved on your phone unless you tap Download MP4." else "প্রিভিউ অনলাইন থেকে চলবে। Download MP4 না চাপা পর্যন্ত ভিডিও ফোনে সেভ হবে না।",
                     fontSize = 10.sp, lineHeight = 15.sp, color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
             }
         }
+    }
+    selectedCloudRelease?.let { release ->
+        val cloudPlayer = remember(release.videoUrl) {
+            ExoPlayer.Builder(context).build().apply {
+                setMediaItem(MediaItem.fromUri(Uri.parse(release.videoUrl)))
+                prepare()
+                playWhenReady = true
+            }
+        }
+        DisposableEffect(cloudPlayer) { onDispose { cloudPlayer.release() } }
+        AlertDialog(
+            onDismissRequest = { selectedCloudRelease = null },
+            title = { Text(release.title, maxLines = 1, overflow = TextOverflow.Ellipsis) },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    AndroidView(
+                        factory = { viewContext -> PlayerView(viewContext).apply {
+                            this.player = cloudPlayer
+                            useController = true
+                            controllerAutoShow = true
+                        } },
+                        update = { it.player = cloudPlayer },
+                        modifier = Modifier.fillMaxWidth().aspectRatio(16f / 9f).clip(RoundedCornerShape(14.dp))
+                    )
+                    Text(if (english) "Streaming from your cloud library." else "ক্লাউড লাইব্রেরি থেকে অনলাইন প্রিভিউ।",
+                        color = NextCutPalette.TextSecondary, fontSize = 10.sp)
+                }
+            },
+            confirmButton = {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    TextButton(onClick = { selectedCloudRelease = null }) {
+                        Text(if (english) "Close" else "বন্ধ")
+                    }
+                    Button(onClick = {
+                        val request = OneTimeWorkRequestBuilder<SaveRenderedVideoWorker>()
+                            .setConstraints(
+                                Constraints.Builder().setRequiredNetworkType(NetworkType.CONNECTED).build()
+                            )
+                            .setBackoffCriteria(BackoffPolicy.EXPONENTIAL, 30, java.util.concurrent.TimeUnit.SECONDS)
+                            .setInputData(workDataOf(SaveRenderedVideoWorker.KEY_DOWNLOAD_URL to release.videoUrl))
+                            .addTag("nextcut-mp4-download").build()
+                        WorkManager.getInstance(context).enqueue(request)
+                        selectedCloudRelease = null
+                    }) {
+                        Icon(Icons.Rounded.Download, null)
+                        Spacer(Modifier.width(4.dp))
+                        Text(if (english) "Download" else "ডাউনলোড")
+                    }
+                }
+            },
+            containerColor = NextCutPalette.Surface,
+            titleContentColor = NextCutPalette.TextPrimary,
+            textContentColor = NextCutPalette.TextSecondary
+        )
+    }
+    if (showCancelConfirm) {
+        AlertDialog(
+            onDismissRequest = { showCancelConfirm = false },
+            title = { Text(if (english) "Cancel this render?" else "রেন্ডার বাতিল করবে?") },
+            text = {
+                Text(
+                    if (english) "The ZIP upload will stop and Next Cut will also request GitHub to cancel the matching cloud render job." else "ZIP আপলোড বন্ধ হবে এবং GitHub-এর সংশ্লিষ্ট Cloud Render Job-টিও বাতিল করার অনুরোধ পাঠানো হবে।",
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    showCancelConfirm = false
+                    onCancelRender()
+                }) {
+                    Text(if (english) "Yes, cancel" else "হ্যাঁ, বাতিল করো", color = Color(0xFFFF7D8B))
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { showCancelConfirm = false }) {
+                    Text(if (english) "Keep running" else "চালু থাক")
+                }
+            }
+        )
     }
 }
 
@@ -1121,7 +1607,7 @@ private fun saveRenderedVideoToGallery(context: Context, sourcePath: String): Bo
     val source = File(sourcePath)
     if (!source.exists() || source.length() <= 0L) return false
     val values = ContentValues().apply {
-        put(MediaStore.Video.Media.DISPLAY_NAME, "NextCut-${System.currentTimeMillis()}.mp4")
+        put(MediaStore.Video.Media.DISPLAY_NAME, Uri.parse(sourcePath).lastPathSegment?.substringAfterLast('/')?.takeIf { it.endsWith(".mp4", true) } ?: "Rendered-video.mp4")
         put(MediaStore.Video.Media.MIME_TYPE, "video/mp4")
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
             put(MediaStore.Video.Media.RELATIVE_PATH, "Movies/Next Cut")
@@ -1149,7 +1635,7 @@ private fun GeminiPromptPage(english: Boolean, onCopy: () -> Unit) {
     Column(Modifier.fillMaxSize().padding(horizontal = 20.dp)) {
         Text(if (english) "Gemini Master Prompt" else "Gemini মাস্টার প্রম্পট", fontSize = 26.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(top = 26.dp))
         Text(if (english) "Complete documentary ZIP builder instructions." else "ডকুমেন্টারি ZIP তৈরির সম্পূর্ণ নির্দেশনা।", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 12.sp, modifier = Modifier.padding(top = 5.dp, bottom = 14.dp))
-        Button(onClick = onCopy, modifier = Modifier.fillMaxWidth().height(49.dp), shape = RoundedCornerShape(15.dp), colors = ButtonDefaults.buttonColors(containerColor = Violet)) {
+        Button(onClick = onCopy, modifier = Modifier.fillMaxWidth().height(49.dp), shape = RoundedCornerShape(15.dp), colors = ButtonDefaults.buttonColors(containerColor = NextCutPalette.Lime, contentColor = NextCutPalette.Background)) {
             Icon(Icons.Rounded.ContentCopy, null)
             Spacer(Modifier.width(8.dp))
             Text(if (english) "Copy complete master prompt" else "সম্পূর্ণ মাস্টার প্রম্পট কপি করো", fontWeight = FontWeight.Bold)
@@ -1168,6 +1654,7 @@ private fun GeminiPromptPage(english: Boolean, onCopy: () -> Unit) {
 private fun SettingsPage(
     english: Boolean, dark: Boolean, checkingUpdate: Boolean, updateMessage: String?,
     onCheckUpdates: () -> Unit, onLanguage: (Boolean) -> Unit, onTheme: (Boolean) -> Unit,
+    parallelJobs: Int, onParallelJobs: (Int) -> Unit,
     githubConnected: Boolean, githubBusy: Boolean, githubCode: String?, githubMessage: String?,
     onConnectGitHub: () -> Unit, onDisconnectGitHub: () -> Unit, onCopyCode: (String) -> Unit
 ) {
@@ -1178,7 +1665,7 @@ private fun SettingsPage(
         }
         item {
             GlassPanel(Modifier.fillMaxWidth()) {
-                Text(if (english) "PREFERENCES" else "পছন্দসমূহ", color = ElectricBlue, fontSize = 10.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.6.sp)
+                Text(if (english) "PREFERENCES" else "পছন্দসমূহ", color = NextCutPalette.TextPrimary, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
                 Spacer(Modifier.height(14.dp))
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Icon(Icons.Rounded.Language, null, tint = Violet)
@@ -1187,26 +1674,34 @@ private fun SettingsPage(
                         Text(if (english) "Language" else "ভাষা", fontWeight = FontWeight.SemiBold, fontSize = 14.sp)
                         Text(if (english) "বাংলা / English" else "বাংলা অথবা English", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 10.sp)
                     }
-                    Switch(checked = english, onCheckedChange = onLanguage)
+                    Switch(checked = english, onCheckedChange = onLanguage, colors = SwitchDefaults.colors(checkedThumbColor = NextCutPalette.Background, checkedTrackColor = NextCutPalette.Lime))
                 }
-                HorizontalDivider(color = Color(0x22FFFFFF), modifier = Modifier.padding(vertical = 8.dp))
+                HorizontalDivider(color = NextCutPalette.Border, modifier = Modifier.padding(vertical = 8.dp))
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    Icon(Icons.Rounded.DarkMode, null, tint = ElectricBlue)
+                    Icon(Icons.Rounded.Speed, null, tint = NextCutPalette.Lime)
                     Spacer(Modifier.width(12.dp))
                     Column(Modifier.weight(1f)) {
-                        Text(if (english) "Dark appearance" else "ডার্ক থিম", fontWeight = FontWeight.SemiBold, fontSize = 14.sp)
-                        Text(if (english) "Deep dark glass interface" else "ডার্ক লিকুইড গ্লাস ইন্টারফেস", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 10.sp)
+                        Text(if (english) "Parallel render jobs" else "একসঙ্গে Render Job", fontWeight = FontWeight.SemiBold, fontSize = 14.sp)
+                        Text(if (english) "$parallelJobs of 5 runners at once" else "একসঙ্গে ${parallelJobs}টি Runner চলবে", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 10.sp)
                     }
-                    Switch(checked = dark, onCheckedChange = onTheme)
+                    Text("$parallelJobs/5", color = NextCutPalette.Lime, fontWeight = FontWeight.Bold, fontSize = 14.sp)
                 }
+                Slider(
+                    value = parallelJobs.toFloat(),
+                    onValueChange = { onParallelJobs(it.toInt().coerceIn(1, 5)) },
+                    valueRange = 1f..5f,
+                    steps = 3,
+                    colors = SliderDefaults.colors(thumbColor = NextCutPalette.Lime, activeTrackColor = NextCutPalette.Lime, inactiveTrackColor = NextCutPalette.Border)
+                )
+                Text(if (english) "Higher values use more cloud runners at the same time." else "বেশি সংখ্যা দিলে একসঙ্গে বেশি Cloud Runner কাজ করবে।", color = NextCutPalette.TextMuted, fontSize = 9.sp, lineHeight = 14.sp)
             }
         }
         item {
             if (!githubConnected) {
             GlassPanel(Modifier.fillMaxWidth()) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    Box(Modifier.size(42.dp).clip(RoundedCornerShape(13.dp)).background(Color(0xFF172719)), contentAlignment = Alignment.Center) {
-                        Icon(Icons.Rounded.Code, null, tint = Color(0xFF22C55E), modifier = Modifier.size(25.dp))
+                    Box(Modifier.size(42.dp).clip(RoundedCornerShape(13.dp)).background(NextCutPalette.SurfaceElevated), contentAlignment = Alignment.Center) {
+                        Icon(Icons.Rounded.Code, null, tint = NextCutPalette.Lime, modifier = Modifier.size(25.dp))
                     }
                     Spacer(Modifier.width(11.dp))
                     Column(Modifier.weight(1f)) {
@@ -1227,7 +1722,7 @@ private fun SettingsPage(
                     if (githubCode != null) {
                         Spacer(Modifier.height(10.dp))
                         Text(if (english) "Your one-time code" else "তোমার একবার ব্যবহারযোগ্য কোড", fontSize = 10.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                        Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(13.dp)).background(Color(0x18FDD40D)).padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(13.dp)).background(NextCutPalette.Lime.copy(alpha = 0.1f)).padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
                             Text(githubCode, modifier = Modifier.weight(1f), fontSize = 22.sp, fontWeight = FontWeight.ExtraBold, letterSpacing = 3.sp)
                             TextButton(onClick = { onCopyCode(githubCode) }) { Text(if (english) "COPY" else "কপি") }
                         }
@@ -1249,8 +1744,8 @@ private fun SettingsPage(
         item {
             GlassPanel(Modifier.fillMaxWidth()) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    Box(Modifier.size(44.dp).clip(RoundedCornerShape(14.dp)).background(Brush.linearGradient(listOf(ElectricBlue, Violet))), contentAlignment = Alignment.Center) {
-                        Text("N", color = Color.White, fontSize = 25.sp, fontWeight = FontWeight.Black)
+                    Box(Modifier.size(44.dp).clip(RoundedCornerShape(14.dp)).background(NextCutPalette.Lime), contentAlignment = Alignment.Center) {
+                        Text("N", color = NextCutPalette.Background, fontSize = 25.sp, fontWeight = FontWeight.Black)
                     }
                     Spacer(Modifier.width(12.dp))
                     Column {
