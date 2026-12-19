@@ -12,6 +12,7 @@ import androidx.credentials.GetCredentialRequest
 import androidx.credentials.exceptions.NoCredentialException
 import com.google.firebase.FirebaseApp
 import com.google.firebase.auth.FirebaseAuth
+import com.google.firebase.auth.FirebaseAuthException
 import com.google.firebase.auth.FirebaseUser
 import com.google.firebase.auth.GoogleAuthProvider
 import kotlinx.coroutines.Dispatchers
@@ -36,12 +37,15 @@ object NextCutGoogleAuth {
 
     suspend fun refreshCurrentUser(): FirebaseUser? = withContext(Dispatchers.IO) {
         val user = currentUser() ?: return@withContext null
-        user.reload().await()
-        if (user.providerData.none { it.providerId == GoogleAuthProvider.PROVIDER_ID }) {
+        // A transient network/session refresh failure must not invalidate a
+        // locally cached Google session or force the user to sign in again.
+        runCatching { user.reload().await() }
+        val refreshedUser = firebaseAuth?.currentUser ?: user
+        if (refreshedUser.providerData.none { it.providerId == GoogleAuthProvider.PROVIDER_ID }) {
             firebaseAuth?.signOut()
             return@withContext null
         }
-        user
+        refreshedUser
     }
 
     suspend fun signIn(context: Context): FirebaseUser {
@@ -91,8 +95,15 @@ object NextCutGoogleAuth {
         }
         val firebaseCredential = GoogleAuthProvider.getCredential(googleCredential.idToken, null)
         return withContext(Dispatchers.IO) {
-            firebaseAuth!!.signInWithCredential(firebaseCredential).await().user
-                ?: error("Google sign-in did not return a Firebase user.")
+            try {
+                firebaseAuth!!.signInWithCredential(firebaseCredential).await().user
+                    ?: error("Google sign-in did not return a Firebase user.")
+            } catch (e: FirebaseAuthException) {
+                throw IllegalStateException(
+                    "Firebase Google sign-in failed [${e.errorCode}]: ${e.localizedMessage ?: "Please check Firebase Google provider and Android signing fingerprints."}",
+                    e
+                )
+            }
         }
     }
 
