@@ -129,7 +129,7 @@ class NextCutRenderWorker(
                 }
             }
 
-            val previewUrl = "https://github.com/erivobd/ai-voice-editor/releases/download/render-" + run.number + "/" + Uri.encode(outputFileName).replace("+", "%20")
+            val previewUrl = "https://github.com/erivobd/ai-voice-editor/releases/download/" + run.tag + "/" + Uri.encode(outputFileName).replace("+", "%20")
             publishState(100, "Render complete. Stream the preview online, then download only if you want to save it.", "Preview ready")
             setForeground(foregroundInfo("Render complete. Online preview is ready.", 100, true))
             jobPrefs.edit().remove(savedJobKey).apply()
