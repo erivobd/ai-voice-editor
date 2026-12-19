@@ -17,7 +17,8 @@ android {
         buildConfigField("String", "GITHUB_CLIENT_ID", "\"Ov23liCufqx9KYceoCoL\"")
         buildConfigField("String", "FIREBASE_API_KEY", "\"${System.getenv("FIREBASE_API_KEY") ?: ""}\"")
         buildConfigField("String", "FIREBASE_APP_ID", "\"${System.getenv("FIREBASE_APP_ID") ?: ""}\"")
-        buildConfigField("String", "FIREBASE_PROJECT_ID", "\"${System.getenv("FIREBASE_PROJECT_ID") ?: ""}\"")
+        // Firebase client configuration is injected only by GitHub Actions repository secrets.
+    buildConfigField("String", "FIREBASE_PROJECT_ID", "\"${System.getenv("FIREBASE_PROJECT_ID") ?: ""}\"")
     }
 
     signingConfigs {
