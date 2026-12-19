@@ -114,10 +114,11 @@ object GitHubDeviceAuth {
     }
 
     fun getToken(context: Context): String? {
-        // Each collaborator must use their own GitHub identity for project isolation.
-        // The bundled STUDIO_TOKEN remains a fallback for the repository owner only.
+        // Never use a shared privileged token bundled in the APK.
+        // Each collaborator must authorize their own GitHub account.
         val packedText = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getString(TOKEN_KEY, null)
-        if (!packedText.isNullOrBlank()) return try {
+            ?: return null
+        return try {
             val packed = Base64.decode(packedText, Base64.NO_WRAP)
             val iv = packed.copyOfRange(0, 12)
             val encrypted = packed.copyOfRange(12, packed.size)
@@ -128,7 +129,6 @@ object GitHubDeviceAuth {
             clearToken(context)
             null
         }
-        return StudioTokenVault.getBundledToken(context)
     }
 
     fun clearToken(context: Context) {
