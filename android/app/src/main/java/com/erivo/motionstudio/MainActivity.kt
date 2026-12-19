@@ -428,12 +428,19 @@ private fun NextCutApp(context: Context, onDownloadUpdate: (AppReleaseUpdate) ->
                                 val workId = renderWorkId?.let { runCatching { java.util.UUID.fromString(it) }.getOrNull() }
                                 val token = GitHubDeviceAuth.getToken(context)
                                 val cloudJobId = renderWork?.progress?.getString("job_id")?.takeIf { it.isNotBlank() }
+                                val selectedUri = zipUri
                                 scope.launch {
+                                    var cloudCancelled = false
                                     if (!token.isNullOrBlank() && !cloudJobId.isNullOrBlank()) {
-                                        runCatching { GitHubRepositoryClient.cancelRenderForJob(token, cloudJobId) }
-                                            .onFailure {
-                                                Toast.makeText(context, "Could not confirm cloud cancellation. Check Render status.", Toast.LENGTH_LONG).show()
-                                            }
+                                        cloudCancelled = runCatching {
+                                            GitHubRepositoryClient.cancelRenderForJob(token, cloudJobId)
+                                        }.getOrElse {
+                                            Toast.makeText(context, "Could not confirm cloud cancellation. Check Render status.", Toast.LENGTH_LONG).show()
+                                            false
+                                        }
+                                    }
+                                    if (cloudCancelled && selectedUri != null) {
+                                        NextCutRenderWorker.clearSavedJob(context, selectedUri)
                                     }
                                     workId?.let { WorkManager.getInstance(context).cancelWorkById(it) }
                                 }
