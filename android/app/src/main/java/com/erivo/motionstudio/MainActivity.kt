@@ -1329,7 +1329,6 @@ private fun RenderStatusPage(
             }
         }
     }
-    }
     if (showCancelConfirm) {
         AlertDialog(
             onDismissRequest = { showCancelConfirm = false },
