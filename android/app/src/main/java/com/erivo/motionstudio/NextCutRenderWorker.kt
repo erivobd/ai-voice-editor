@@ -143,7 +143,15 @@ class NextCutRenderWorker(
                 setForeground(foregroundInfo("Connection interrupted. Cloud render continues online.", 0, false))
                 Result.retry()
             } else {
-                publishState(0, message, "Failed")
+                // A completed failed GitHub run must not remain the saved job for this ZIP.
+                // Otherwise pressing Render again reattaches to the same failed run forever.
+                val terminalCloudFailure =
+                    message.startsWith("GitHub render failed:", ignoreCase = true) ||
+                    message.contains("GitHub did not create a render workflow run", ignoreCase = true)
+                if (terminalCloudFailure) {
+                    jobPrefs.edit().remove(savedJobKey).apply()
+                }
+                publishState(0, message, "Failed", jobId = if (terminalCloudFailure) null else activeJobId)
                 setForeground(foregroundInfo("Render failed: $message", 0, true))
                 Result.failure(workDataOf("status" to message))
             }
