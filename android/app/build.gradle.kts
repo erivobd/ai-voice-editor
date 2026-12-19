@@ -15,6 +15,9 @@ android {
         versionCode = (System.getenv("NEXTCUT_VERSION_CODE") ?: "2").toInt()
         versionName = System.getenv("NEXTCUT_VERSION_NAME") ?: "1.0.1"
         buildConfigField("String", "GITHUB_CLIENT_ID", "\"Ov23liCufqx9KYceoCoL\"")
+        buildConfigField("String", "FIREBASE_API_KEY", "\"${System.getenv("FIREBASE_API_KEY") ?: ""}\"")
+        buildConfigField("String", "FIREBASE_APP_ID", "\"${System.getenv("FIREBASE_APP_ID") ?: ""}\"")
+        buildConfigField("String", "FIREBASE_PROJECT_ID", "\"${System.getenv("FIREBASE_PROJECT_ID") ?: ""}\"")
     }
 
     signingConfigs {
@@ -59,6 +62,9 @@ dependencies {
     implementation("androidx.media3:media3-exoplayer:1.5.1")
     implementation("androidx.media3:media3-ui:1.5.1")
     implementation("com.squareup.okhttp3:okhttp:4.12.0")
+    implementation(platform("com.google.firebase:firebase-bom:34.0.0"))
+    implementation("com.google.firebase:firebase-auth")
+    implementation("org.jetbrains.kotlinx:kotlinx-coroutines-play-services:1.10.1")
     debugImplementation("androidx.compose.ui:ui-tooling")
 }
 
