@@ -1205,13 +1205,8 @@ private fun RenderStatusPage(
         cloudHistoryLoading = true
         cloudHistoryError = null
         try {
-            val results = kotlinx.coroutines.coroutineScope {
-                val jobs = async { GitHubRepositoryClient.fetchRecentCloudJobs(token) }
-                val releases = async { GitHubRepositoryClient.fetchRenderReleases(token) }
-                jobs.await() to releases.await()
-            }
-            cloudJobs = results.first
-            cloudReleases = results.second
+            cloudJobs = GitHubRepositoryClient.fetchRecentCloudJobs(token)
+            cloudReleases = GitHubRepositoryClient.fetchRenderReleases(token)
         } catch (e: Exception) {
             cloudHistoryError = e.message?.take(180) ?: "Cloud history could not be loaded."
         } finally {
