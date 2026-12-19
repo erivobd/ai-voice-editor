@@ -533,8 +533,34 @@ object GitHubRepositoryClient {
         return try {
             val file = executeJson(token, "GET", "$API/repos/$OWNER/$REPO/contents/.nextcut/jobs/$renderId/progress.json?ref=main")
             val encoded = file.optString("content").replace("\\n", "")
-            if (encoded.isBlank()) null
-            else JSONObject(String(Base64.decode(encoded, Base64.DEFAULT), Charsets.UTF_8))
+            val base = if (encoded.isBlank()) JSONObject() else JSONObject(String(Base64.decode(encoded, Base64.DEFAULT), Charsets.UTF_8))
+            val runners = org.json.JSONArray()
+            var total = 0.0
+            var completed = 0
+            for (index in 0 until 5) {
+                val chunk = try {
+                    val item = executeJson(token, "GET", "$API/repos/$OWNER/$REPO/contents/.nextcut/jobs/$renderId/chunk-progress-$index.json?ref=main")
+                    val content = item.optString("content").replace("\\n", "")
+                    if (content.isBlank()) JSONObject() else JSONObject(String(Base64.decode(content, Base64.DEFAULT), Charsets.UTF_8))
+                } catch (_: Exception) { JSONObject() }
+                val value = chunk.optDouble("progress", 0.0).coerceIn(0.0, 1.0)
+                total += value
+                if (value >= 1.0) completed++
+                runners.put(JSONObject()
+                    .put("runner", index + 1)
+                    .put("progress", (value * 100.0).toInt())
+                    .put("status", if (value >= 1.0) "completed" else if (chunk.has("progress")) "running" else "queued")
+                    .put("message", chunk.optString("message", "Waiting for runner")))
+            }
+            val average = total / 5.0
+            val aggregatePercent = (10 + (average * 85.0).toInt()).coerceIn(10, 95)
+            base.put("percent", maxOf(base.optInt("percent", 8), aggregatePercent))
+                .put("phase", if (completed == 5) "Combining" else "Rendering")
+                .put("message", "Five runners · $completed/5 complete")
+                .put("completedChunks", completed)
+                .put("totalChunks", 5)
+                .put("runners", runners)
+            base
         } catch (_: Exception) { null }
     }
 
