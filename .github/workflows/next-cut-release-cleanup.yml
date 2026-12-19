@@ -13,7 +13,7 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
-  delete-expired-render-releases:
+  delete-expired-source-releases:
     name: Delete temporary source releases older than 24 hours
     runs-on: ubuntu-latest
     timeout-minutes: 10
