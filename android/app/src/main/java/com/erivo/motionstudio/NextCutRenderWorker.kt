@@ -99,7 +99,8 @@ class NextCutRenderWorker(
                 setForeground(foregroundInfo("Reconnecting to cloud render…", 0, false))
             }
 
-            val run = GitHubRepositoryClient.waitForRender(token, submittedJob) { message ->
+            val cloudJob = submittedJob ?: error("Cloud job reference is missing after upload.")
+            val run = GitHubRepositoryClient.waitForRender(token, cloudJob) { message ->
                 runBlocking {
                     if (message.startsWith("PROGRESS|")) {
                         val parts = message.split("|", limit = 5)
