@@ -1199,6 +1199,7 @@ private fun RenderStatusPage(
     var cloudHistoryLoading by remember { mutableStateOf(false) }
     var cloudHistoryError by remember { mutableStateOf<String?>(null) }
     var cloudHistoryRefresh by remember { mutableIntStateOf(0) }
+    var selectedCloudRelease by remember { mutableStateOf<NextCutProjectRelease?>(null) }
     val context = androidx.compose.ui.platform.LocalContext.current
     LaunchedEffect(token, cloudHistoryRefresh) {
         if (token.isNullOrBlank()) return@LaunchedEffect
@@ -1278,14 +1279,20 @@ private fun RenderStatusPage(
                             Text(release.title, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
                             Text(release.publishedAt.take(10), color = NextCutPalette.TextSecondary, fontSize = 10.sp)
                         }
-                        TextButton(onClick = {
-                            val request = OneTimeWorkRequestBuilder<SaveRenderedVideoWorker>()
-                                .setInputData(workDataOf(SaveRenderedVideoWorker.KEY_DOWNLOAD_URL to release.videoUrl))
-                                .addTag("nextcut-mp4-download").build()
-                            WorkManager.getInstance(context).enqueue(request)
-                        }) {
-                            Icon(Icons.Rounded.Download, null, tint = NextCutPalette.Lime)
-                            Text(if (english) "Download" else "ডাউনলোড", color = NextCutPalette.Lime, fontSize = 10.sp)
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            TextButton(onClick = { selectedCloudRelease = release }) {
+                                Icon(Icons.Rounded.PlayArrow, null, tint = NextCutPalette.Lime)
+                                Text(if (english) "Preview" else "প্রিভিউ", color = NextCutPalette.Lime, fontSize = 10.sp)
+                            }
+                            TextButton(onClick = {
+                                val request = OneTimeWorkRequestBuilder<SaveRenderedVideoWorker>()
+                                    .setInputData(workDataOf(SaveRenderedVideoWorker.KEY_DOWNLOAD_URL to release.videoUrl))
+                                    .addTag("nextcut-mp4-download").build()
+                                WorkManager.getInstance(context).enqueue(request)
+                            }) {
+                                Icon(Icons.Rounded.Download, null, tint = NextCutPalette.Lime)
+                                Text(if (english) "Download" else "ডাউনলোড", color = NextCutPalette.Lime, fontSize = 10.sp)
+                            }
                         }
                     }
                 }
@@ -1432,6 +1439,56 @@ private fun RenderStatusPage(
                 )
             }
         }
+    }
+    selectedCloudRelease?.let { release ->
+        val cloudPlayer = remember(release.videoUrl) {
+            ExoPlayer.Builder(context).build().apply {
+                setMediaItem(MediaItem.fromUri(Uri.parse(release.videoUrl)))
+                prepare()
+                playWhenReady = true
+            }
+        }
+        DisposableEffect(cloudPlayer) { onDispose { cloudPlayer.release() } }
+        AlertDialog(
+            onDismissRequest = { selectedCloudRelease = null },
+            title = { Text(release.title, maxLines = 1, overflow = TextOverflow.Ellipsis) },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    AndroidView(
+                        factory = { viewContext -> PlayerView(viewContext).apply {
+                            player = cloudPlayer
+                            useController = true
+                            controllerAutoShow = true
+                        } },
+                        update = { it.player = cloudPlayer },
+                        modifier = Modifier.fillMaxWidth().aspectRatio(16f / 9f).clip(RoundedCornerShape(14.dp))
+                    )
+                    Text(if (english) "Streaming from your cloud library." else "ক্লাউড লাইব্রেরি থেকে অনলাইন প্রিভিউ।",
+                        color = NextCutPalette.TextSecondary, fontSize = 10.sp)
+                }
+            },
+            confirmButton = {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    TextButton(onClick = { selectedCloudRelease = null }) {
+                        Text(if (english) "Close" else "বন্ধ")
+                    }
+                    Button(onClick = {
+                        val request = OneTimeWorkRequestBuilder<SaveRenderedVideoWorker>()
+                            .setInputData(workDataOf(SaveRenderedVideoWorker.KEY_DOWNLOAD_URL to release.videoUrl))
+                            .addTag("nextcut-mp4-download").build()
+                        WorkManager.getInstance(context).enqueue(request)
+                        selectedCloudRelease = null
+                    }) {
+                        Icon(Icons.Rounded.Download, null)
+                        Spacer(Modifier.width(4.dp))
+                        Text(if (english) "Download" else "ডাউনলোড")
+                    }
+                }
+            },
+            containerColor = NextCutPalette.Surface,
+            titleContentColor = NextCutPalette.TextPrimary,
+            textContentColor = NextCutPalette.TextSecondary
+        )
     }
     if (showCancelConfirm) {
         AlertDialog(
