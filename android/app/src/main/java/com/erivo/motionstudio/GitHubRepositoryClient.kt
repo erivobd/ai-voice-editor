@@ -279,16 +279,14 @@ object GitHubRepositoryClient {
         val sourceRelease = createSourceRelease(token, "src-$renderId", metadata)
         val tempFile = File(context.cacheDir, "nextcut-$renderId.zip")
         try {
+            onProgress(0L, totalSize)
             context.contentResolver.openInputStream(uri)?.use { source ->
                 tempFile.outputStream().buffered(256 * 1024).use { target ->
                     val buffer = ByteArray(256 * 1024)
-                    var sent = 0L
                     while (true) {
                         val n = source.read(buffer)
                         if (n < 0) break
                         target.write(buffer, 0, n)
-                        sent += n
-                        onProgress(sent, totalSize)
                     }
                 }
             } ?: error("Cannot open selected ZIP.")
