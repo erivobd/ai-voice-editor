@@ -423,7 +423,7 @@ object GitHubRepositoryClient {
     }
 
     suspend fun fetchRecentCloudJobs(token: String): List<NextCutCloudJob> = withContext(Dispatchers.IO) {
-        val response = executeJson(token, "GET", "$API/repos/$OWNER/$REPO/actions/workflows/next-cut-tathya-render.yml/runs?branch=main&event=workflow_dispatch&per_page=30")
+        val response = executeJson(token, "GET", "$API/repos/$OWNER/$REPO/actions/workflows/next-cut-tathya-render.yml/runs?branch=main&event=push&per_page=30")
         val runs = response.optJSONArray("workflow_runs") ?: org.json.JSONArray()
         var progressReads = 0
         (0 until runs.length()).mapNotNull { index ->
@@ -453,7 +453,7 @@ object GitHubRepositoryClient {
             val deadline = System.currentTimeMillis() + 3L * 60 * 60 * 1000
             var run: JSONObject? = null
             while (System.currentTimeMillis() < deadline && run == null) {
-                val response = executeJson(token, "GET", "$API/repos/$OWNER/$REPO/actions/workflows/next-cut-tathya-render.yml/runs?event=workflow_dispatch&branch=main&per_page=100")
+                val response = executeJson(token, "GET", "$API/repos/$OWNER/$REPO/actions/workflows/next-cut-tathya-render.yml/runs?event=push&branch=main&per_page=100")
                 val runs = response.optJSONArray("workflow_runs")
                 if (runs != null) for (i in 0 until runs.length()) {
                     val item = runs.getJSONObject(i)
