@@ -355,7 +355,7 @@ object GitHubRepositoryClient {
 
     suspend fun cancelRenderForJob(token: String, jobId: String): Boolean = withContext(Dispatchers.IO) {
         repeat(8) { attempt ->
-            val response = executeJson(token, "GET", "$API/repos/$OWNER/$REPO/actions/workflows/next-cut-tathya-render.yml/runs?event=push&branch=main&per_page=100")
+            val response = executeJson(token, "GET", "$API/repos/$OWNER/$REPO/actions/workflows/next-cut-github-render.yml/runs?event=push&branch=main&per_page=100")
             val runs = response.optJSONArray("workflow_runs")
             if (runs != null) for (i in 0 until runs.length()) {
                 val item = runs.getJSONObject(i)
@@ -423,7 +423,7 @@ object GitHubRepositoryClient {
     }
 
     suspend fun fetchRecentCloudJobs(token: String): List<NextCutCloudJob> = withContext(Dispatchers.IO) {
-        val response = executeJson(token, "GET", "$API/repos/$OWNER/$REPO/actions/workflows/next-cut-tathya-render.yml/runs?branch=main&event=push&per_page=30")
+        val response = executeJson(token, "GET", "$API/repos/$OWNER/$REPO/actions/workflows/next-cut-github-render.yml/runs?branch=main&event=push&per_page=30")
         val runs = response.optJSONArray("workflow_runs") ?: org.json.JSONArray()
         var progressReads = 0
         (0 until runs.length()).mapNotNull { index ->
@@ -453,11 +453,11 @@ object GitHubRepositoryClient {
             val deadline = System.currentTimeMillis() + 3L * 60 * 60 * 1000
             var run: JSONObject? = null
             while (System.currentTimeMillis() < deadline && run == null) {
-                val response = executeJson(token, "GET", "$API/repos/$OWNER/$REPO/actions/workflows/next-cut-tathya-render.yml/runs?event=push&branch=main&per_page=100")
+                val response = executeJson(token, "GET", "$API/repos/$OWNER/$REPO/actions/workflows/next-cut-github-render.yml/runs?event=push&branch=main&per_page=100")
                 val runs = response.optJSONArray("workflow_runs")
                 if (runs != null) for (i in 0 until runs.length()) {
                     val item = runs.getJSONObject(i)
-                    if (item.optString("display_title").contains(renderId)) { run = item; break }
+                    if (item.optString("head_sha") == commitSha) { run = item; break }
                 }
                 if (run == null) {
                     onStatus("GitHub job queued…")
@@ -480,12 +480,12 @@ object GitHubRepositoryClient {
                 }
                 if (status == "completed") {
                     if (conclusion != "success") error("GitHub render failed: $conclusion. Check the Actions log.")
-                    val release = executeJson(token, "GET", "$API/repos/$OWNER/$REPO/releases/tags/render-$renderId")
+                    val release = executeJson(token, "GET", "$API/repos/$OWNER/$REPO/releases/tags/render-$runNumber")
                     val assets = release.optJSONArray("assets") ?: org.json.JSONArray()
                     var hasMp4 = false
                     for (i in 0 until assets.length()) if (assets.getJSONObject(i).optString("name").endsWith(".mp4", true)) hasMp4 = true
                     if (!hasMp4) error("Render workflow completed, but the MP4 release asset is missing.")
-                    return@withContext NextCutRenderRun(id, runNumber, "render-$renderId")
+                    return@withContext NextCutRenderRun(id, runNumber, "render-$runNumber")
                 }
                 delay(10_000)
             }
