@@ -210,7 +210,7 @@ jobs:
           OUTPUT_NAME: ${{ needs.prepare.outputs.output_name }}
         run: |
           set -euo pipefail
-          OUT="$(python3 -c 'import json;print(json.load(open("/tmp/next-cut-project-info"))["output"])')"
+          OUT="$(python3 -c 'import json;print(json.load(open("/tmp/nextcut-project-info"))["output"])')"
           SOURCE="$GITHUB_WORKSPACE/$OUT"
           TARGET="$GITHUB_WORKSPACE/$OUTPUT_NAME"
           test -s "$SOURCE"
