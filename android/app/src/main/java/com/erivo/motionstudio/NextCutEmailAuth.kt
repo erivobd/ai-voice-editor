@@ -42,6 +42,12 @@ object NextCutEmailAuth {
 
     fun isConfigured(): Boolean = initialized
 
+    suspend fun refreshCurrentUser(): FirebaseUser? = withContext(Dispatchers.IO) {
+        val user = currentUser() ?: return@withContext null
+        user.reload().await()
+        user
+    }
+
     fun currentUser(): FirebaseUser? =
         if (initialized) FirebaseAuth.getInstance().currentUser else null
 
@@ -65,7 +71,6 @@ object NextCutEmailAuth {
             val user = result.user ?: error("Login did not return a user.")
             user.reload().await()
             if (!user.isEmailVerified) {
-                FirebaseAuth.getInstance().signOut()
                 error("Verify your email first. Check your inbox and spam folder.")
             }
             user
