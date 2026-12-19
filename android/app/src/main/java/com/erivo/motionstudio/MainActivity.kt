@@ -979,6 +979,8 @@ private fun ProjectsPage(english: Boolean, dark: Boolean, zipName: String?, vali
     var selectedRelease by remember { mutableStateOf<NextCutProjectRelease?>(null) }
     var deleteTarget by remember { mutableStateOf<NextCutProjectRelease?>(null) }
     var deletingTag by remember { mutableStateOf<String?>(null) }
+    var showDeleteAllConfirm by remember { mutableStateOf(false) }
+    var deletingAll by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
     var searchQuery by remember { mutableStateOf("") }
     val context = androidx.compose.ui.platform.LocalContext.current
@@ -1016,8 +1018,14 @@ private fun ProjectsPage(english: Boolean, dark: Boolean, zipName: String?, vali
                     Text(if (english) "Your complete video library." else "তোমার তৈরি করা সব ভিডিও এক জায়গায়।",
                         color = NextCutPalette.TextSecondary, fontSize = 12.sp)
                 }
-                IconButton(onClick = { refreshKey++ }, enabled = !loading) {
+                IconButton(onClick = { refreshKey++ }, enabled = !loading && !deletingAll) {
                     Icon(Icons.Rounded.Refresh, contentDescription = if (english) "Refresh" else "রিফ্রেশ", tint = NextCutPalette.Lime)
+                }
+                IconButton(
+                    onClick = { showDeleteAllConfirm = true },
+                    enabled = releases.isNotEmpty() && !loading && !deletingAll && deletingTag == null
+                ) {
+                    Icon(Icons.Rounded.DeleteForever, contentDescription = if (english) "Delete all projects" else "সব প্রজেক্ট ডিলিট", tint = Color(0xFFFF7B82))
                 }
             }
         }
@@ -1212,6 +1220,65 @@ private fun ProjectsPage(english: Boolean, dark: Boolean, zipName: String?, vali
                         Spacer(Modifier.width(5.dp))
                         Text(if (english) "Download" else "ডাউনলোড")
                     }
+                }
+            },
+            containerColor = NextCutPalette.Surface,
+            titleContentColor = NextCutPalette.TextPrimary,
+            textContentColor = NextCutPalette.TextSecondary
+        )
+    }
+
+    if (showDeleteAllConfirm) {
+        AlertDialog(
+            onDismissRequest = { if (!deletingAll) showDeleteAllConfirm = false },
+            icon = { Icon(Icons.Rounded.DeleteForever, null, tint = Color(0xFFFF7B82)) },
+            title = { Text(if (english) "Delete all projects?" else "সব প্রজেক্ট ডিলিট করবে?") },
+            text = {
+                Text(
+                    if (english) "This will permanently delete all ${releases.size} rendered videos and their MP4 files from GitHub Releases. Source ZIP uploads and Android files are not included. This cannot be undone."
+                    else "GitHub Releases থেকে তোমার সব ${releases.size}টি রেন্ডার করা ভিডিও ও MP4 ফাইল স্থায়ীভাবে মুছে যাবে। Source ZIP এবং ফোনের ফাইল মুছবে না। এই কাজ আর ফিরিয়ে আনা যাবে না।"
+                )
+            },
+            confirmButton = {
+                TextButton(
+                    enabled = !deletingAll,
+                    onClick = {
+                        val accessToken = token
+                        if (accessToken.isNullOrBlank()) {
+                            Toast.makeText(context, if (english) "Reconnect GitHub first." else "আগে GitHub আবার সংযুক্ত করো।", Toast.LENGTH_LONG).show()
+                            showDeleteAllConfirm = false
+                        } else {
+                            deletingAll = true
+                            scope.launch {
+                                val snapshot = releases.toList()
+                                val failed = mutableListOf<String>()
+                                snapshot.forEach { release ->
+                                    try {
+                                        GitHubRepositoryClient.deleteRenderRelease(accessToken, release)
+                                        releases = releases.filterNot { it.tag == release.tag }
+                                    } catch (_: Exception) {
+                                        failed.add(release.title)
+                                    }
+                                }
+                                deletingAll = false
+                                showDeleteAllConfirm = false
+                                if (failed.isEmpty()) {
+                                    Toast.makeText(context, if (english) "All rendered projects deleted." else "সব রেন্ডার করা প্রজেক্ট ডিলিট হয়েছে।", Toast.LENGTH_LONG).show()
+                                } else {
+                                    Toast.makeText(context, if (english) "Deleted ${snapshot.size - failed.size}; ${failed.size} failed. Refresh to retry." else "${snapshot.size - failed.size}টি ডিলিট হয়েছে, ${failed.size}টি ব্যর্থ। আবার রিফ্রেশ করে চেষ্টা করো।", Toast.LENGTH_LONG).show()
+                                }
+                                refreshKey++
+                            }
+                        }
+                    }
+                ) {
+                    if (deletingAll) CircularProgressIndicator(Modifier.size(16.dp), strokeWidth = 2.dp)
+                    else Text(if (english) "Delete all permanently" else "সব স্থায়ীভাবে ডিলিট", color = Color(0xFFFF7B82))
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { if (!deletingAll) showDeleteAllConfirm = false }, enabled = !deletingAll) {
+                    Text(if (english) "Cancel" else "বাতিল")
                 }
             },
             containerColor = NextCutPalette.Surface,
