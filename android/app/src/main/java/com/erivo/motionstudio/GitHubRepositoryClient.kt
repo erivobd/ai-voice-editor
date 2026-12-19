@@ -28,6 +28,7 @@ import java.util.zip.ZipInputStream
 data class NextCutRenderRun(val id: Long, val number: Int, val tag: String = "render-$number")
 data class NextCutCloudJob(val id: Long, val number: Int, val title: String, val status: String, val conclusion: String, val createdAt: String, val url: String, val progressPercent: Int = 0, val phase: String = "", val message: String = "", val runnersJson: String = "")
 data class NextCutProjectRelease(
+    val id: Long,
     val tag: String,
     val title: String,
     val publishedAt: String,
@@ -72,6 +73,7 @@ object GitHubRepositoryClient {
                 val req = when (method) {
                     "POST" -> builder.post(body ?: "{}".toRequestBody(jsonType)).build()
                     "PATCH" -> builder.patch(body ?: "{}".toRequestBody(jsonType)).build()
+                    "DELETE" -> if (body != null) builder.delete(body).build() else builder.delete().build()
                     else -> builder.get().build()
                 }
                 http.newCall(req).execute().use { response ->
@@ -410,6 +412,7 @@ object GitHubRepositoryClient {
                 val videoAsset = video ?: continue
                 results.add(
                     NextCutProjectRelease(
+                        id = release.optLong("id"),
                         tag = tag,
                         title = release.optString("name").ifBlank { "Next Cut " + tag.removePrefix("render-") },
                         publishedAt = release.optString("published_at").ifBlank { release.optString("created_at") },
@@ -422,6 +425,15 @@ object GitHubRepositoryClient {
             if (pageItems.length() < 100) break
         }
         results.sortedByDescending { it.publishedAt }
+    }
+
+    suspend fun deleteRenderRelease(token: String, release: NextCutProjectRelease) = withContext(Dispatchers.IO) {
+        require(release.tag.startsWith("render-")) { "Only rendered video releases can be deleted here." }
+        require(release.id > 0L) { "Invalid release ID. Refresh the project library and try again." }
+        executeJson(token, "DELETE", "$API/repos/$OWNER/$REPO/releases/${release.id}")
+        // Deleting a release does not remove its Git tag, so remove the tag too.
+        val encodedTag = java.net.URLEncoder.encode(release.tag, "UTF-8").replace("+", "%20")
+        executeJson(token, "DELETE", "$API/repos/$OWNER/$REPO/git/refs/tags/$encodedTag")
     }
 
     suspend fun fetchRecentCloudJobs(token: String): List<NextCutCloudJob> = withContext(Dispatchers.IO) {
