@@ -397,11 +397,16 @@ object GitHubRepositoryClient {
     suspend fun fetchRecentCloudJobs(token: String): List<NextCutCloudJob> = withContext(Dispatchers.IO) {
         val response = executeJson(token, "GET", "$API/repos/$OWNER/$REPO/actions/workflows/next-cut-tathya-render.yml/runs?branch=main&event=workflow_dispatch&per_page=30")
         val runs = response.optJSONArray("workflow_runs") ?: org.json.JSONArray()
+        var progressReads = 0
         (0 until runs.length()).mapNotNull { index ->
             val item = runs.optJSONObject(index) ?: return@mapNotNull null
             val title = item.optString("display_title").ifBlank { "Next Cut Render #${item.optInt("run_number")}" }
             val jobId = Regex("job-[a-fA-F0-9]{16}").find(title)?.value
-            val progress = if (!jobId.isNullOrBlank()) readRenderProgress(token, jobId) else null
+            // Limit release-metadata lookups to protect the GitHub API rate limit.
+            val progress = if (!jobId.isNullOrBlank() && progressReads < 8) {
+                progressReads++
+                readRenderProgress(token, jobId)
+            } else null
             NextCutCloudJob(
                 id = item.optLong("id"), number = item.optInt("run_number"), title = title,
                 status = item.optString("status", "queued"), conclusion = item.optString("conclusion"),
