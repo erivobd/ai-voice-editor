@@ -8,8 +8,10 @@ on:
       - ".nextcut/jobs/**/job.json"
 permissions:
   contents: write
+# Serialize each collaborator's jobs so one account cannot start overlapping
+# five-runner batches. Different collaborators keep independent queues.
 concurrency:
-  group: next-cut-job-${{ github.sha }}
+  group: next-cut-user-${{ github.actor }}
   cancel-in-progress: false
 
 jobs:
