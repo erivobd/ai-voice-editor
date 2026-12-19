@@ -64,55 +64,9 @@ async function publishChunkProgress(index, progress, message) {
   const statusPath = JOB_DIR + "/chunk-progress-" + index + ".json";
   const payload = { chunk: index, progress: Math.max(0, Math.min(1, progress)), message, updatedAt: new Date().toISOString() };
   await putJson(statusPath, payload, "[skip ci] Next Cut chunk " + (index + 1) + " progress");
-  const values = [];
-  for (let i = 0; i < CHUNK_COUNT; i++) {
-    const response = await fetch(api + "/" + JOB_DIR + "/chunk-progress-" + i + ".json?ref=main", { headers });
-    if (response.ok) {
-      const value = await response.json();
-      try {
-        const decoded = JSON.parse(Buffer.from(value.content, "base64").toString("utf8"));
-        values.push(Number(decoded.progress) || 0);
-      } catch { values.push(0); }
-    } else values.push(0);
-  }
-  const average = values.reduce((sum, value) => sum + value, 0) / CHUNK_COUNT;
-  const percent = Math.min(95, 10 + Math.floor(average * 85));
-  const progressPath = JOB_DIR + "/progress.json";
-  for (let attempt = 0; attempt < 7; attempt++) {
-    try {
-      const get = await fetch(api + "/" + progressPath + "?ref=main", { headers });
-      let sha;
-      let oldPercent = 0;
-      if (get.ok) {
-        const current = await get.json();
-        sha = current.sha;
-        try { oldPercent = Number(JSON.parse(Buffer.from(current.content, "base64").toString("utf8")).percent) || 0; } catch {}
-      } else if (get.status !== 404) throw new Error("Progress read failed: " + get.status);
-      const nextPercent = Math.max(oldPercent, percent);
-      const result = await fetch(api + "/" + progressPath, {
-        method: "PUT",
-        headers: { ...headers, "Content-Type": "application/json" },
-        body: JSON.stringify({
-          message: "[skip ci] Next Cut parallel render " + nextPercent + "%",
-          content: Buffer.from(JSON.stringify({
-            percent: nextPercent,
-            phase: "Rendering",
-            message: "৫টি Runner একসঙ্গে ফ্রেম রেন্ডার করছে (" + Math.round(average * 100) + "% সম্পন্ন)",
-            updatedAt: new Date().toISOString(),
-            completedChunks: values.filter((value) => value >= 1).length,
-            totalChunks: CHUNK_COUNT,
-          })).toString("base64"),
-          branch: "main",
-          ...(sha ? { sha } : {}),
-        }),
-      });
-      if (result.ok) return;
-      if (![409, 422, 429].includes(result.status) && result.status < 500) throw new Error("Progress publish failed: " + result.status + " " + await result.text());
-    } catch (error) {
-      if (attempt === 6) console.warn("Central progress update skipped: " + error.message);
-    }
-    await new Promise((resolve) => setTimeout(resolve, 350 * (attempt + 1)));
-  }
+  // Each of the five runners writes only its own chunk-progress file.
+  // The Android client aggregates these five independent records. Avoiding
+  // concurrent writes to one shared progress.json removes the main 409 hotspot.
 }
 
 async function getComposition() {
