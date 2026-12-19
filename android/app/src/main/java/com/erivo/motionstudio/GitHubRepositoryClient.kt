@@ -305,23 +305,39 @@ object GitHubRepositoryClient {
             }
             val sha256 = digest.digest().joinToString("") { "%02x".format(it) }
             val outputName = metadata.getString("outputFileName")
+            val assetUrl = asset.getString("browser_download_url")
             val updatedMeta = JSONObject(metadata.toString()).put("sizeBytes", tempFile.length())
                 .put("sha256", sha256)
-                .put("sourceAssetUrl", asset.getString("browser_download_url"))
+                .put("sourceAssetUrl", assetUrl)
                 .put("progress", JSONObject()
                     .put("percent", 100).put("stage", "আপলোড সম্পন্ন")
                     .put("detail", "পাঁচটি parallel runner-এ রেন্ডার পাঠানো হচ্ছে")
                     .put("status", "queued").put("updatedAt", System.currentTimeMillis()))
             executeJson(token, "PATCH", "$API/repos/$OWNER/$REPO/releases/${sourceRelease.getLong("id")}",
                 JSONObject().put("body", updatedMeta.toString()))
-            val dispatch = JSONObject().put("ref", "main").put("inputs", JSONObject()
-                .put("render_id", renderId)
-                .put("zip_url", asset.getString("browser_download_url"))
+
+            // Commit only a tiny manifest to main. This preserves the original
+            // public_repo-only push trigger while the ZIP itself stays in a temporary Release.
+            val manifest = JSONObject()
+                .put("schemaVersion", 1)
+                .put("renderId", renderId)
+                .put("sourceZipName", safeName)
+                .put("outputFileName", outputName)
+                .put("uploadMode", "release_asset")
+                .put("sourceAssetUrl", assetUrl)
                 .put("sha256", sha256)
-                .put("output_name", outputName))
-            executeJson(token, "POST", "$API/repos/$OWNER/$REPO/actions/workflows/next-cut-tathya-render.yml/dispatches", dispatch)
+                .put("createdAt", System.currentTimeMillis())
+            val manifestBlob = createBlob(token, manifest.toString().toByteArray(Charsets.UTF_8))
+            val entries = org.json.JSONArray().put(
+                JSONObject()
+                    .put("path", ".nextcut/jobs/$renderId/job.json")
+                    .put("mode", "100644")
+                    .put("type", "blob")
+                    .put("sha", manifestBlob)
+            )
+            val commitSha = commitJob(token, renderId, entries)
             onProgress(tempFile.length(), totalSize)
-            renderId
+            "$renderId@$commitSha"
         } catch (error: Exception) {
             try {
                 val failed = JSONObject(metadata.toString()).put("progress", JSONObject()
@@ -339,7 +355,7 @@ object GitHubRepositoryClient {
 
     suspend fun cancelRenderForJob(token: String, jobId: String): Boolean = withContext(Dispatchers.IO) {
         repeat(8) { attempt ->
-            val response = executeJson(token, "GET", "$API/repos/$OWNER/$REPO/actions/workflows/next-cut-tathya-render.yml/runs?event=workflow_dispatch&branch=main&per_page=100")
+            val response = executeJson(token, "GET", "$API/repos/$OWNER/$REPO/actions/workflows/next-cut-tathya-render.yml/runs?event=push&branch=main&per_page=100")
             val runs = response.optJSONArray("workflow_runs")
             if (runs != null) for (i in 0 until runs.length()) {
                 val item = runs.getJSONObject(i)
