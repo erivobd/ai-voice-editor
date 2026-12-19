@@ -160,7 +160,7 @@ private fun NextCutApp(context: Context, onDownloadUpdate: (AppReleaseUpdate) ->
     LaunchedEffect(authRefreshKey) {
         authConfigured = runCatching { NextCutGoogleAuth.initialize(context) }.getOrDefault(false)
         if (authConfigured) {
-            authUser = runCatching { NextCutEmailAuth.refreshCurrentUser() }.getOrNull()
+            authUser = runCatching { NextCutGoogleAuth.refreshCurrentUser() }.getOrNull()
         }
         authReady = true
     }
