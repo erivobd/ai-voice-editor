@@ -217,7 +217,7 @@ private fun NextCutApp(context: Context, onDownloadUpdate: (AppReleaseUpdate) ->
     val previewUrl = renderWork?.outputData?.getString("preview_url")
     val dark = true
     val english = prefs?.get(KEY_ENGLISH) ?: false
-    val parallelJobs = (prefs?.get(KEY_PARALLEL_JOBS) ?: 5).coerceIn(1, 5)
+    val parallelJobs = 5
 
     suspend fun checkForUpdates(showUpToDate: Boolean) {
         checkingUpdate = true
@@ -460,7 +460,7 @@ private fun NextCutApp(context: Context, onDownloadUpdate: (AppReleaseUpdate) ->
                         else -> SettingsPage(
                             english, dark, checkingUpdate, updateError,
                             parallelJobs = parallelJobs,
-                            onParallelJobs = { value -> scope.launch { context.settingsStore.edit { it[KEY_PARALLEL_JOBS] = value.coerceIn(1, 5) } } },
+                            onParallelJobs = { },
                             onCheckUpdates = { scope.launch { checkForUpdates(showUpToDate = true) } },
                             onLanguage = { value -> scope.launch { context.settingsStore.edit { it[KEY_ENGLISH] = value } } },
                             onTheme = { },
@@ -1678,22 +1678,15 @@ private fun SettingsPage(
                 }
                 HorizontalDivider(color = NextCutPalette.Border, modifier = Modifier.padding(vertical = 8.dp))
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    Icon(Icons.Rounded.Speed, null, tint = NextCutPalette.Lime)
+                    Icon(Icons.Rounded.Speed, null, tint = NextCutPalette.Gold)
                     Spacer(Modifier.width(12.dp))
                     Column(Modifier.weight(1f)) {
-                        Text(if (english) "Parallel render jobs" else "একসঙ্গে Render Job", fontWeight = FontWeight.SemiBold, fontSize = 14.sp)
-                        Text(if (english) "$parallelJobs of 5 runners at once" else "একসঙ্গে ${parallelJobs}টি Runner চলবে", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 10.sp)
+                        Text(if (english) "Distributed render" else "ডিস্ট্রিবিউটেড রেন্ডার", fontWeight = FontWeight.SemiBold, fontSize = 14.sp)
+                        Text(if (english) "Five parallel frame runners" else "একসঙ্গে ৫টি Parallel Frame Runner", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 10.sp)
                     }
-                    Text("$parallelJobs/5", color = NextCutPalette.Lime, fontWeight = FontWeight.Bold, fontSize = 14.sp)
+                    Text("5/5", color = NextCutPalette.Gold, fontWeight = FontWeight.Bold, fontSize = 14.sp)
                 }
-                Slider(
-                    value = parallelJobs.toFloat(),
-                    onValueChange = { onParallelJobs(it.toInt().coerceIn(1, 5)) },
-                    valueRange = 1f..5f,
-                    steps = 3,
-                    colors = SliderDefaults.colors(thumbColor = NextCutPalette.Lime, activeTrackColor = NextCutPalette.Lime, inactiveTrackColor = NextCutPalette.Border)
-                )
-                Text(if (english) "Higher values use more cloud runners at the same time." else "বেশি সংখ্যা দিলে একসঙ্গে বেশি Cloud Runner কাজ করবে।", color = NextCutPalette.TextMuted, fontSize = 9.sp, lineHeight = 14.sp)
+                Text(if (english) "Every render uses all five cloud runners, then combines the finished chunks into one MP4." else "প্রতিটি ভিডিও রেন্ডারে পাঁচটি Cloud Runner একসঙ্গে কাজ করবে, শেষে সব Frame Chunk মিলিয়ে একটি MP4 তৈরি হবে।", color = NextCutPalette.TextMuted, fontSize = 9.sp, lineHeight = 14.sp)
             }
         }
         item {
