@@ -49,6 +49,25 @@ jobs:
           echo "owner_login=$OWNER_LOGIN" >> "$GITHUB_OUTPUT"
           OUTPUT_NAME="$(python3 -c 'import json,pathlib,re,sys; m=json.loads(pathlib.Path(sys.argv[1]).read_text()); n=pathlib.PurePath(m.get("sourceZipName","Project.zip")).name; s=pathlib.Path(n).stem; s=re.sub(r"[^A-Za-z0-9._ -]+","_",s).strip() or "Project"; print(s+".mp4")' "$FILE")"
           echo "output_name=$OUTPUT_NAME" >> "$GITHUB_OUTPUT"
+      - name: Verify authenticated job owner
+        env:
+          GH_TOKEN: ${{ github.token }}
+          EXPECTED_OWNER: ${{ steps.job.outputs.owner_login }}
+          GITHUB_SHA: ${{ github.sha }}
+          GITHUB_REPOSITORY: ${{ github.repository }}
+        run: |
+          node <<'JS'
+          (async()=>{
+            const url="https://api.github.com/repos/"+process.env.GITHUB_REPOSITORY+"/commits/"+process.env.GITHUB_SHA;
+            const response=await fetch(url,{headers:{Authorization:"Bearer "+process.env.GH_TOKEN,Accept:"application/vnd.github+json","X-GitHub-Api-Version":"2022-11-28"}});
+            if(!response.ok) throw new Error("Cannot verify submitter identity: HTTP "+response.status);
+            const commit=await response.json();
+            const actual=(commit.author?.login||"").toLowerCase();
+            const expected=(process.env.EXPECTED_OWNER||"").toLowerCase();
+            if(!actual || actual!==expected) throw new Error("Job owner mismatch. Manifest owner "+expected+" does not match authenticated GitHub submitter "+(actual||"unknown")+".");
+            console.log("Verified render owner: @"+actual);
+          })().catch(error=>{console.error(error);process.exit(1)});
+          JS
       - name: Reassemble or download and verify ZIP
         env:
           JOB_DIR: ${{ steps.job.outputs.dir }}
