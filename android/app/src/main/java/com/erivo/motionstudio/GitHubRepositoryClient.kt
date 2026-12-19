@@ -25,7 +25,7 @@ import java.security.MessageDigest
 import java.util.UUID
 import java.util.zip.ZipInputStream
 
-data class NextCutRenderRun(val id: Long, val number: Int)
+data class NextCutRenderRun(val id: Long, val number: Int, val tag: String = "render-$number")
 data class NextCutCloudJob(val id: Long, val number: Int, val title: String, val status: String, val conclusion: String, val createdAt: String, val url: String, val progressPercent: Int = 0, val phase: String = "", val message: String = "", val runnersJson: String = "")
 data class NextCutProjectRelease(
     val tag: String,
@@ -190,11 +190,11 @@ object GitHubRepositoryClient {
     }
 
 
-    private fun createSourceRelease(token: String, tag: String): JSONObject {
+    private fun createSourceRelease(token: String, tag: String, metadata: JSONObject): JSONObject {
         val payload = JSONObject()
             .put("tag_name", tag)
             .put("name", "Next Cut source $tag")
-            .put("body", "Temporary source ZIP for Next Cut render. Automatically cleaned up after 24 hours.")
+            .put("body", metadata.toString())
             .put("draft", false)
             .put("prerelease", true)
         return executeJson(token, "POST", "$API/repos/$OWNER/$REPO/releases", payload)
@@ -253,18 +253,8 @@ object GitHubRepositoryClient {
         onJobId: (String) -> Unit,
         onProgress: (Long, Long) -> Unit
     ): String = withContext(Dispatchers.IO) {
-        val jobId = "job-" + UUID.randomUUID().toString().replace("-", "").take(16)
-        onJobId(jobId)
-        val digest = MessageDigest.getInstance("SHA-256")
-        val entries = org.json.JSONArray()
-        // Publish dependency metadata first so GitHub Actions can install dependencies
-        // while the full ZIP is still uploading from the phone.
-        val prepare = readPrepareMetadata(context, uri)
-        val prepareSha = createBlob(token, prepare.toString().toByteArray(Charsets.UTF_8))
-        val prepareEntries = org.json.JSONArray().put(JSONObject()
-            .put("path", ".nextcut/jobs/$jobId/prepare.json")
-            .put("mode", "100644").put("type", "blob").put("sha", prepareSha))
-        val prepareCommitSha = commitJob(token, jobId, prepareEntries)
+        val renderId = "job-" + UUID.randomUUID().toString().replace("-", "").take(16)
+        onJobId(renderId)
         val totalSize = try {
             context.contentResolver.query(uri, arrayOf(OpenableColumns.SIZE), null, null, null)?.use { cursor ->
                 if (cursor.moveToFirst() && !cursor.isNull(0)) cursor.getLong(0).takeIf { it > 0L } ?: -1L else -1L
@@ -272,153 +262,81 @@ object GitHubRepositoryClient {
         } catch (_: Exception) { -1L }
         if (totalSize > MAX_UPLOAD_BYTES) error("ZIP exceeds the 500 MiB upload limit.")
 
-        // Preferred path: one continuous binary upload to a temporary GitHub Release asset.
-        // Keep the existing Git blob/chunk path below as a compatibility fallback.
-        val directFile = File(context.cacheDir, "nextcut-${jobId}.zip")
+        val safeName = originalZipName.substringAfterLast('/').substringAfterLast('\\')
+            .ifBlank { "Project.zip" }.take(180)
+        val metadata = JSONObject()
+            .put("schemaVersion", 1)
+            .put("renderId", renderId)
+            .put("projectName", safeName.substringBeforeLast('.', safeName))
+            .put("sourceZipName", safeName)
+            .put("outputFileName", safeName.substringBeforeLast('.', safeName)
+                .replace(Regex("[^A-Za-z0-9._ -]"), "_").trim().ifBlank { "Project" } + ".mp4")
+            .put("createdAt", System.currentTimeMillis())
+            .put("progress", JSONObject()
+                .put("percent", 2).put("stage", "ZIP আপলোড হচ্ছে")
+                .put("detail", "ফাইল প্রস্তুত করা হচ্ছে").put("status", "uploading")
+                .put("updatedAt", System.currentTimeMillis()))
+        val sourceRelease = createSourceRelease(token, "src-$renderId", metadata)
+        val tempFile = File(context.cacheDir, "nextcut-$renderId.zip")
         try {
             context.contentResolver.openInputStream(uri)?.use { source ->
-                directFile.outputStream().buffered(256 * 1024).use { target ->
+                tempFile.outputStream().buffered(256 * 1024).use { target ->
                     val buffer = ByteArray(256 * 1024)
+                    var sent = 0L
                     while (true) {
                         val n = source.read(buffer)
                         if (n < 0) break
                         target.write(buffer, 0, n)
+                        sent += n
+                        onProgress(sent, totalSize)
                     }
                 }
             } ?: error("Cannot open selected ZIP.")
-            if (directFile.length() <= 0L) error("The selected ZIP is empty.")
-            val sourceTag = "src-$jobId"
-            val sourceRelease = createSourceRelease(token, sourceTag)
-            val asset = uploadReleaseAsset(token, sourceRelease.getString("upload_url"), "project.zip", directFile) { sent, total ->
+            if (tempFile.length() <= 0L) error("The selected ZIP is empty.")
+            val asset = uploadReleaseAsset(token, sourceRelease.getString("upload_url"), "project.zip", tempFile) { sent, total ->
                 onProgress(sent, total)
             }
-            val sha256 = MessageDigest.getInstance("SHA-256").let { digest ->
-                directFile.inputStream().buffered(256 * 1024).use { input ->
-                    val buffer = ByteArray(256 * 1024)
-                    while (true) { val n = input.read(buffer); if (n < 0) break; digest.update(buffer, 0, n) }
-                }
-                digest.digest().joinToString("") { "%02x".format(it) }
-            }
-            val manifest = JSONObject()
-                .put("schemaVersion", 1)
-                .put("jobId", jobId)
-                .put("sourceZipName", originalZipName)
-                .put("uploadMode", "release_asset")
-                .put("sourceReleaseTag", sourceTag)
+            val updatedMeta = JSONObject(metadata.toString()).put("sizeBytes", tempFile.length())
                 .put("sourceAssetUrl", asset.getString("browser_download_url"))
-                .put("sizeBytes", directFile.length())
-                .put("sha256", sha256)
-                .put("chunkCount", 0)
-                .put("maxParallel", maxParallel.coerceIn(1, 5))
-                .put("submittedAt", System.currentTimeMillis())
-            val manifestSha = createBlob(token, manifest.toString().toByteArray(Charsets.UTF_8))
-            val jobEntries = org.json.JSONArray().put(JSONObject()
-                .put("path", ".nextcut/jobs/$jobId/job.json")
-                .put("mode", "100644").put("type", "blob").put("sha", manifestSha))
-            commitJob(token, jobId, jobEntries)
-            onProgress(directFile.length(), totalSize)
-            return@withContext "$jobId@${prepareCommitSha}"
-        } catch (directError: Exception) {
-            // A failed direct request falls through to the established chunked Git fallback.
-            // The failed source release is left for the scheduled 24-hour cleanup.
-            onProgress(0L, totalSize)
+                .put("progress", JSONObject()
+                    .put("percent", 100).put("stage", "আপলোড সম্পন্ন")
+                    .put("detail", "GitHub Actions-এ রেন্ডার পাঠানো হচ্ছে")
+                    .put("status", "queued").put("updatedAt", System.currentTimeMillis()))
+            executeJson(token, "PATCH", "$API/repos/$OWNER/$REPO/releases/${sourceRelease.getLong("id")}",
+                JSONObject().put("body", updatedMeta.toString()))
+            val dispatch = JSONObject().put("ref", "main").put("inputs", JSONObject()
+                .put("render_id", renderId)
+                .put("zip_url", asset.getString("browser_download_url"))
+                .put("composition_id", "Main")
+                .put("crf", "20"))
+            executeJson(token, "POST", "$API/repos/$OWNER/$REPO/actions/workflows/next-cut-tathya-render.yml/dispatches", dispatch)
+            onProgress(tempFile.length(), totalSize)
+            renderId
+        } catch (error: Exception) {
+            try {
+                val failed = JSONObject(metadata.toString()).put("progress", JSONObject()
+                    .put("percent", 0).put("stage", "আপলোড ব্যর্থ")
+                    .put("detail", error.message ?: "ZIP upload failed")
+                    .put("status", "failed").put("updatedAt", System.currentTimeMillis()))
+                executeJson(token, "PATCH", "$API/repos/$OWNER/$REPO/releases/${sourceRelease.getLong("id")}",
+                    JSONObject().put("body", failed.toString()))
+            } catch (_: Exception) {}
+            throw error
         } finally {
-            directFile.delete()
+            tempFile.delete()
         }
-
-        val input = context.contentResolver.openInputStream(uri) ?: error("Cannot open selected ZIP.")
-        var chunkCount = 0
-        var totalBytes = 0L
-        onProgress(0L, totalSize)
-        input.use { source ->
-            var finished = false
-            while (!finished) {
-                // Read a small batch, then upload its large chunks concurrently.
-                val batch = ArrayList<Pair<String, ByteArray>>(UPLOAD_PARALLELISM)
-                repeat(UPLOAD_PARALLELISM) {
-                    if (finished) return@repeat
-                    val buffer = ByteArray(CHUNK_SIZE)
-                    var used = 0
-                    while (used < buffer.size) {
-                        val n = source.read(buffer, used, buffer.size - used)
-                        if (n < 0) break
-                        used += n
-                    }
-                    if (used == 0) {
-                        finished = true
-                    } else {
-                        val alreadyRead = totalBytes + batch.sumOf { it.second.size.toLong() }
-                        if (alreadyRead + used > MAX_UPLOAD_BYTES) error("ZIP exceeds the 500 MiB upload limit.")
-                        if (chunkCount + batch.size >= MAX_CHUNKS) error("ZIP exceeds the 500 MiB upload limit.")
-                        val bytes = if (used == buffer.size) buffer else buffer.copyOf(used)
-                        digest.update(bytes)
-                        batch.add("chunk-%03d.part".format(chunkCount + batch.size) to bytes)
-                        totalBytes += used
-                        if (used < buffer.size) finished = true
-                    }
-                }
-                if (batch.isNotEmpty()) {
-                    val completedBytes = java.util.concurrent.atomic.AtomicLong(0L)
-                    val uploaded = coroutineScope {
-                        batch.map { (filename, bytes) ->
-                            async(Dispatchers.IO) {
-                                val sha = createBlob(token, bytes)
-                                val done = completedBytes.addAndGet(bytes.size.toLong())
-                                onProgress(totalBytes - batch.sumOf { it.second.size.toLong() } + done, totalSize)
-                                filename to sha
-                            }
-                        }.awaitAll()
-                    }
-                    uploaded.forEach { (filename, sha) ->
-                        entries.put(JSONObject()
-                            .put("path", ".nextcut/jobs/$jobId/$filename")
-                            .put("mode", "100644")
-                            .put("type", "blob")
-                            .put("sha", sha))
-                        chunkCount++
-                    }
-                }
-            }
-        }
-        if (chunkCount == 0) error("The selected ZIP is empty.")
-        val manifest = JSONObject()
-            .put("schemaVersion", 1)
-            .put("jobId", jobId)
-            .put("sourceZipName", originalZipName)
-            .put("chunkCount", chunkCount)
-            .put("maxParallel", maxParallel.coerceIn(1, 5))
-            .put("sizeBytes", totalBytes)
-            .put("sha256", digest.digest().joinToString("") { "%02x".format(it) })
-            .put("submittedAt", System.currentTimeMillis())
-        val manifestSha = createBlob(token, manifest.toString().toByteArray(Charsets.UTF_8))
-        entries.put(JSONObject()
-            .put("path", ".nextcut/jobs/$jobId/job.json")
-            .put("mode", "100644")
-            .put("type", "blob")
-            .put("sha", manifestSha))
-        // Track the early preparation workflow run, not the later ZIP-complete commit.
-        commitJob(token, jobId, entries)
-        onProgress(totalBytes, totalSize)
-        "$jobId@$prepareCommitSha"
     }
 
-
     suspend fun cancelRenderForJob(token: String, jobId: String): Boolean = withContext(Dispatchers.IO) {
-        // The prepare commit starts the workflow before the phone finishes uploading.
-        // Retry briefly so cancellation during the first upload seconds can still find it.
         repeat(8) { attempt ->
-            val response = executeJson(token, "GET", "$API/repos/$OWNER/$REPO/actions/runs?event=push&branch=main&per_page=100")
+            val response = executeJson(token, "GET", "$API/repos/$OWNER/$REPO/actions/workflows/next-cut-tathya-render.yml/runs?event=workflow_dispatch&branch=main&per_page=100")
             val runs = response.optJSONArray("workflow_runs")
-            if (runs != null) {
-                for (i in 0 until runs.length()) {
-                    val item = runs.getJSONObject(i)
-                    val title = item.optString("display_title")
-                    val commitMessage = item.optJSONObject("head_commit")?.optString("message").orEmpty()
-                    if (title.contains(jobId) || commitMessage.contains(jobId)) {
-                        if (item.optString("status") == "completed") return@withContext true
-                        executeJson(token, "POST", "$API/repos/$OWNER/$REPO/actions/runs/${item.getLong("id")}/cancel")
-                        return@withContext true
-                    }
+            if (runs != null) for (i in 0 until runs.length()) {
+                val item = runs.getJSONObject(i)
+                if (item.optString("display_title").contains(jobId)) {
+                    if (item.optString("status") == "completed") return@withContext true
+                    executeJson(token, "POST", "$API/repos/$OWNER/$REPO/actions/runs/${item.getLong("id")}/cancel")
+                    return@withContext true
                 }
             }
             if (attempt < 7) delay(2_000)
@@ -479,100 +397,73 @@ object GitHubRepositoryClient {
     }
 
     suspend fun fetchRecentCloudJobs(token: String): List<NextCutCloudJob> = withContext(Dispatchers.IO) {
-        val response = executeJson(token, "GET", "$API/repos/$OWNER/$REPO/actions/workflows/next-cut-github-render.yml/runs?branch=main&event=push&per_page=30")
+        val response = executeJson(token, "GET", "$API/repos/$OWNER/$REPO/actions/workflows/next-cut-tathya-render.yml/runs?branch=main&event=workflow_dispatch&per_page=30")
         val runs = response.optJSONArray("workflow_runs") ?: org.json.JSONArray()
-        var progressReads = 0
         (0 until runs.length()).mapNotNull { index ->
             val item = runs.optJSONObject(index) ?: return@mapNotNull null
-            val status = item.optString("status", "queued")
             val title = item.optString("display_title").ifBlank { "Next Cut Render #${item.optInt("run_number")}" }
-            val commitMessage = item.optJSONObject("head_commit")?.optString("message").orEmpty()
-            val jobId = Regex("job-[a-fA-F0-9]{16}").find("$title $commitMessage")?.value
-            val active = status in setOf("queued", "pending", "requested", "waiting", "in_progress")
-            val progress = if (active && !jobId.isNullOrBlank() && progressReads < 8) {
-                progressReads++
-                readRenderProgress(token, jobId)
-            } else null
-            val runners = progress?.optJSONArray("runners")?.toString().orEmpty()
+            val jobId = Regex("job-[a-fA-F0-9]{16}").find(title)?.value
+            val progress = if (!jobId.isNullOrBlank()) readRenderProgress(token, jobId) else null
             NextCutCloudJob(
-                id = item.optLong("id"),
-                number = item.optInt("run_number"),
-                title = title,
-                status = status,
-                conclusion = item.optString("conclusion"),
-                createdAt = item.optString("created_at"),
-                url = item.optString("html_url"),
-                progressPercent = progress?.optInt("percent", 0)?.coerceIn(0, 100) ?: 0,
-                phase = progress?.optString("phase").orEmpty(),
-                message = progress?.optString("message").orEmpty(),
-                runnersJson = runners
+                id = item.optLong("id"), number = item.optInt("run_number"), title = title,
+                status = item.optString("status", "queued"), conclusion = item.optString("conclusion"),
+                createdAt = item.optString("created_at"), url = item.optString("html_url"),
+                progressPercent = progress?.optJSONObject("progress")?.optInt("percent", 0)?.coerceIn(0,100) ?: 0,
+                phase = progress?.optJSONObject("progress")?.optString("stage").orEmpty(),
+                message = progress?.optJSONObject("progress")?.optString("detail").orEmpty()
             )
         }
     }
 
     suspend fun waitForRender(token: String, submittedJob: String, onStatus: (String) -> Unit): NextCutRenderRun =
         withContext(Dispatchers.IO) {
-            val jobId = submittedJob.substringBefore("@")
-            val commitSha = submittedJob.substringAfter("@")
+            val renderId = submittedJob.substringBefore("@")
             val deadline = System.currentTimeMillis() + 3L * 60 * 60 * 1000
             var run: JSONObject? = null
             while (System.currentTimeMillis() < deadline && run == null) {
-                // GitHub may attach the path-filtered workflow run to the ZIP-finalization
-                // commit rather than the early prepare commit. Correlate by our unique job ID
-                // first, and retain SHA matching as a fallback for older runs.
-                val response = executeJson(token, "GET", "$API/repos/$OWNER/$REPO/actions/runs?event=push&branch=main&per_page=100")
+                val response = executeJson(token, "GET", "$API/repos/$OWNER/$REPO/actions/workflows/next-cut-tathya-render.yml/runs?event=workflow_dispatch&branch=main&per_page=100")
                 val runs = response.optJSONArray("workflow_runs")
                 if (runs != null) for (i in 0 until runs.length()) {
                     val item = runs.getJSONObject(i)
-                    val title = item.optString("display_title")
-                    val commitMessage = item.optJSONObject("head_commit")?.optString("message").orEmpty()
-                    val matchesJob = title.contains(jobId) || commitMessage.contains(jobId)
-                    if (matchesJob || item.optString("head_sha") == commitSha) { run = item; break }
+                    if (item.optString("display_title").contains(renderId)) { run = item; break }
                 }
                 if (run == null) {
                     onStatus("GitHub job queued…")
-                    delay(12_000)
+                    delay(8_000)
                 }
             }
-            val found = run ?: error("GitHub did not create a render workflow run.")
+            val found = run ?: error("GitHub did not create a render workflow run for $renderId.")
             val id = found.getLong("id")
-            val number = found.getInt("run_number")
+            val runNumber = found.optInt("run_number")
             while (System.currentTimeMillis() < deadline) {
                 val result = executeJson(token, "GET", "$API/repos/$OWNER/$REPO/actions/runs/$id")
                 val status = result.optString("status")
                 val conclusion = result.optString("conclusion")
-                val progress = readRenderProgress(token, jobId)
+                val metadata = readRenderProgress(token, renderId)
+                val progress = metadata?.optJSONObject("progress")
                 if (progress != null) {
-                    val runners = progress.optJSONArray("runners") ?: org.json.JSONArray()
-                    onStatus("PROGRESS|" + progress.optInt("percent", 0) + "|" + progress.optString("phase") + "|" + progress.optString("message") + "|" + runners.toString())
+                    onStatus("PROGRESS|${progress.optInt("percent",0)}|${progress.optString("stage")}|${progress.optString("detail")}|")
                 } else {
-                    onStatus(when (status) {
-                        "queued" -> "Render queued…"
-                        "in_progress" -> "GitHub render starting…"
-                        "completed" -> "Render $conclusion"
-                        else -> "Render status: $status"
-                    })
+                    onStatus(if (status == "queued") "Render queued…" else "GitHub render starting…")
                 }
                 if (status == "completed") {
                     if (conclusion != "success") error("GitHub render failed: $conclusion. Check the Actions log.")
-                    return@withContext NextCutRenderRun(id, number)
+                    val release = executeJson(token, "GET", "$API/repos/$OWNER/$REPO/releases/tags/render-$renderId")
+                    val assets = release.optJSONArray("assets") ?: org.json.JSONArray()
+                    var hasMp4 = false
+                    for (i in 0 until assets.length()) if (assets.getJSONObject(i).optString("name").endsWith(".mp4", true)) hasMp4 = true
+                    if (!hasMp4) error("Render workflow completed, but the MP4 release asset is missing.")
+                    return@withContext NextCutRenderRun(id, runNumber, "render-$renderId")
                 }
-                delay(15_000)
+                delay(10_000)
             }
             error("Render is taking longer than expected. Check GitHub Actions.")
         }
 
-    private fun readRenderProgress(token: String, jobId: String): JSONObject? {
-        val url = "$API/repos/$OWNER/$REPO/contents/.nextcut/jobs/$jobId/progress.json?ref=main"
+    private fun readRenderProgress(token: String, renderId: String): JSONObject? {
         return try {
-            val req = request(url, token).get().build()
-            http.newCall(req).execute().use { response ->
-                if (!response.isSuccessful) return null
-                val file = JSONObject(response.body?.string().orEmpty())
-                val encoded = file.optString("content").replace("\n", "")
-                if (encoded.isBlank()) null
-                else JSONObject(String(Base64.decode(encoded, Base64.DEFAULT), Charsets.UTF_8))
-            }
+            executeJson(token, "GET", "$API/repos/$OWNER/$REPO/releases/tags/src-$renderId")
+                .let { release -> JSONObject(release.optString("body")) }
         } catch (_: Exception) { null }
     }
 
