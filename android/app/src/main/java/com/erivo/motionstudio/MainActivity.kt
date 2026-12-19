@@ -1356,6 +1356,8 @@ private fun RenderStatusPage(
     }
 }
 
+}
+
 private fun saveRenderedVideoToGallery(context: Context, sourcePath: String): Boolean {
     val source = File(sourcePath)
     if (!source.exists() || source.length() <= 0L) return false
