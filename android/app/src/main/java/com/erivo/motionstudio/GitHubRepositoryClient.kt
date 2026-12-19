@@ -57,6 +57,13 @@ object GitHubRepositoryClient {
         .build()
     private val jsonType = "application/json; charset=utf-8".toMediaType()
 
+    suspend fun authenticatedLogin(token: String): String = withContext(Dispatchers.IO) {
+        val profile = executeJson(token, "GET", "$API/user")
+        profile.optString("login").trim().lowercase().also {
+            require(it.matches(Regex("[a-z0-9-]{1,39}"))) { "Could not identify the signed-in GitHub account." }
+        }
+    }
+
     private fun request(url: String, token: String): Request.Builder =
         Request.Builder().url(url)
             .header("Authorization", "Bearer $token")
@@ -266,8 +273,10 @@ object GitHubRepositoryClient {
 
         val safeName = originalZipName.substringAfterLast('/').substringAfterLast('\\')
             .ifBlank { "Project.zip" }.take(180)
+        val ownerLogin = authenticatedLogin(token)
         val metadata = JSONObject()
-            .put("schemaVersion", 1)
+            .put("schemaVersion", 2)
+            .put("ownerLogin", ownerLogin)
             .put("renderId", renderId)
             .put("projectName", safeName.substringBeforeLast('.', safeName))
             .put("sourceZipName", safeName)
@@ -278,7 +287,7 @@ object GitHubRepositoryClient {
                 .put("percent", 2).put("stage", "ZIP আপলোড হচ্ছে")
                 .put("detail", "ফাইল প্রস্তুত করা হচ্ছে").put("status", "uploading")
                 .put("updatedAt", System.currentTimeMillis()))
-        val sourceRelease = createSourceRelease(token, "src-$renderId", metadata)
+        val sourceRelease = createSourceRelease(token, "src-$ownerLogin-$renderId", metadata)
         val tempFile = File(context.cacheDir, "nextcut-$renderId.zip")
         try {
             onProgress(0L, totalSize)
@@ -321,7 +330,8 @@ object GitHubRepositoryClient {
             // Commit only a tiny manifest to main. This preserves the original
             // public_repo-only push trigger while the ZIP itself stays in a temporary Release.
             val manifest = JSONObject()
-                .put("schemaVersion", 1)
+                .put("schemaVersion", 2)
+                .put("ownerLogin", ownerLogin)
                 .put("renderId", renderId)
                 .put("sourceZipName", safeName)
                 .put("outputFileName", outputName)
@@ -357,7 +367,7 @@ object GitHubRepositoryClient {
 
     suspend fun cancelRenderForJob(token: String, jobId: String): Boolean = withContext(Dispatchers.IO) {
         repeat(8) { attempt ->
-            val response = executeJson(token, "GET", "$API/repos/$OWNER/$REPO/actions/workflows/next-cut-github-render.yml/runs?event=push&branch=main&per_page=100")
+            val response = executeJson(token, "GET", "$API/repos/$OWNER/$REPO/actions/workflows/next-cut-tathya-render.yml/runs?event=push&branch=main&per_page=100")
             val runs = response.optJSONArray("workflow_runs")
             if (runs != null) for (i in 0 until runs.length()) {
                 val item = runs.getJSONObject(i)
@@ -391,7 +401,10 @@ object GitHubRepositoryClient {
                 val release = pageItems.getJSONObject(i)
                 if (release.optBoolean("draft", false)) continue
                 val tag = release.optString("tag_name")
-                if (!tag.startsWith("render-")) continue
+                val ownerLogin = authenticatedLogin(token)
+                val ownedPrefix = "render-$ownerLogin-"
+                val isLegacyOwnerRelease = ownerLogin == "erivobd" && tag.matches(Regex("render-[0-9]+"))
+                if (!tag.startsWith(ownedPrefix) && !isLegacyOwnerRelease) continue
                 val assets = release.optJSONArray("assets") ?: continue
                 var video: JSONObject? = null
                 var poster: JSONObject? = null
@@ -428,7 +441,11 @@ object GitHubRepositoryClient {
     }
 
     suspend fun deleteRenderRelease(token: String, release: NextCutProjectRelease) = withContext(Dispatchers.IO) {
-        require(release.tag.startsWith("render-")) { "Only rendered video releases can be deleted here." }
+        val ownerLogin = authenticatedLogin(token)
+        require(release.tag.startsWith("render-$ownerLogin-") ||
+            (ownerLogin == "erivobd" && release.tag.matches(Regex("render-[0-9]+")))) {
+            "You can only delete projects owned by your signed-in GitHub account."
+        }
         require(release.id > 0L) { "Invalid release ID. Refresh the project library and try again." }
         executeJson(token, "DELETE", "$API/repos/$OWNER/$REPO/releases/${release.id}")
         // Deleting a release does not remove its Git tag, so remove the tag too.
@@ -437,7 +454,7 @@ object GitHubRepositoryClient {
     }
 
     suspend fun fetchRecentCloudJobs(token: String): List<NextCutCloudJob> = withContext(Dispatchers.IO) {
-        val response = executeJson(token, "GET", "$API/repos/$OWNER/$REPO/actions/workflows/next-cut-github-render.yml/runs?branch=main&event=push&per_page=30")
+        val response = executeJson(token, "GET", "$API/repos/$OWNER/$REPO/actions/workflows/next-cut-tathya-render.yml/runs?branch=main&event=push&per_page=30")
         val runs = response.optJSONArray("workflow_runs") ?: org.json.JSONArray()
         var progressReads = 0
         (0 until runs.length()).mapNotNull { index ->
@@ -498,12 +515,14 @@ object GitHubRepositoryClient {
                 }
                 if (status == "completed") {
                     if (conclusion != "success") error("GitHub render failed: $conclusion. Check the Actions log.")
-                    val release = executeJson(token, "GET", "$API/repos/$OWNER/$REPO/releases/tags/render-$runNumber")
+                    val ownerLogin = authenticatedLogin(token)
+                    val releaseTag = "render-$ownerLogin-$renderId"
+                    val release = executeJson(token, "GET", "$API/repos/$OWNER/$REPO/releases/tags/$releaseTag")
                     val assets = release.optJSONArray("assets") ?: org.json.JSONArray()
                     var hasMp4 = false
                     for (i in 0 until assets.length()) if (assets.getJSONObject(i).optString("name").endsWith(".mp4", true)) hasMp4 = true
                     if (!hasMp4) error("Render workflow completed, but the MP4 release asset is missing.")
-                    return@withContext NextCutRenderRun(id, runNumber, "render-$runNumber")
+                    return@withContext NextCutRenderRun(id, runNumber, releaseTag)
                 }
                 delay(10_000)
             }
