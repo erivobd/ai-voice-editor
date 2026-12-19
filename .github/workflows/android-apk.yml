@@ -1,6 +1,7 @@
 name: Build Next Cut Android APK
 
 # APK releases are built only from the approved black-and-lime UI branch, never temporary render-source branches.
+# Maven Central mirror configured in settings.gradle.kts to avoid transient 429 rate limits.
 
 on:
   workflow_dispatch:
