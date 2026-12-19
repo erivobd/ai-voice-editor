@@ -316,7 +316,7 @@ jobs:
           if [ -z "$RENDER_ID" ] || [ -z "$OWNER_LOGIN" ]; then exit 0; fi
           node - "$RENDER_ID" <<'NODE'
           const {execFileSync}=require("child_process");
-          const id=process.argv[2],tag="src-"+id;
+          const id=process.argv[2],tag="src-"+process.env.OWNER_LOGIN+"-"+id;
           try {
             const body=execFileSync("gh",["release","view",tag,"--json","body","-q",".body"],{encoding:"utf8"}).trim();
             const meta=JSON.parse(body);
