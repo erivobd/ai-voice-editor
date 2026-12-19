@@ -13,12 +13,12 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
-  delete-expired-render-releases:
-    name: Delete temporary releases older than 24 hours
+  delete-expired-source-releases:
+    name: Delete temporary source releases older than 24 hours
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
-      - name: Remove expired Next Cut render/source releases
+      - name: Remove expired Next Cut source ZIP releases
         env:
           GH_TOKEN: ${{ github.token }}
           REPOSITORY: ${{ github.repository }}
@@ -52,7 +52,7 @@ jobs:
 
               for (const release of releases) {
                 const tag = String(release.tag_name || "");
-                if (!(tag.startsWith("render-") || tag.startsWith("src-")) || release.draft) continue;
+                if (!tag.startsWith("src-") || release.draft) continue;
 
                 const publishedAt = Date.parse(release.published_at || release.created_at || "");
                 if (!Number.isFinite(publishedAt) || publishedAt > cutoff) continue;
@@ -67,7 +67,7 @@ jobs:
               }
               if (releases.length < 100) break;
             }
-            console.log(`Cleanup complete. Deleted ${deleted} expired render release(s).`);
+            console.log(`Cleanup complete. Deleted ${deleted} expired source release(s).`);
           })().catch(error => {
             console.error(error);
             process.exit(1);
