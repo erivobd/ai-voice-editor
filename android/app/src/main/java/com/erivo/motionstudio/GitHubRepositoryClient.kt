@@ -359,7 +359,9 @@ object GitHubRepositoryClient {
             val runs = response.optJSONArray("workflow_runs")
             if (runs != null) for (i in 0 until runs.length()) {
                 val item = runs.getJSONObject(i)
-                if (item.optString("display_title").contains(jobId)) {
+                val commitMessage = item.optJSONObject("head_commit")
+                    ?.optString("message").orEmpty()
+                if (item.optString("display_title").contains(jobId) || commitMessage.contains(jobId)) {
                     if (item.optString("status") == "completed") return@withContext true
                     executeJson(token, "POST", "$API/repos/$OWNER/$REPO/actions/runs/${item.getLong("id")}/cancel")
                     return@withContext true
