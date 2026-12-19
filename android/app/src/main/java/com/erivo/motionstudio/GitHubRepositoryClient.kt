@@ -544,9 +544,13 @@ object GitHubRepositoryClient {
 
     private fun readRenderProgress(token: String, renderId: String): JSONObject? {
         return try {
-            val file = executeJson(token, "GET", "$API/repos/$OWNER/$REPO/contents/.nextcut/jobs/$renderId/progress.json?ref=main")
-            val encoded = file.optString("content").replace("\\n", "")
-            val base = if (encoded.isBlank()) JSONObject() else JSONObject(String(Base64.decode(encoded, Base64.DEFAULT), Charsets.UTF_8))
+            // The initial progress file is telemetry only. If its write conflicted,
+            // runner-specific records still provide a complete live progress view.
+            val base = try {
+                val file = executeJson(token, "GET", "$API/repos/$OWNER/$REPO/contents/.nextcut/jobs/$renderId/progress.json?ref=main")
+                val encoded = file.optString("content").replace("\\n", "")
+                if (encoded.isBlank()) JSONObject() else JSONObject(String(Base64.decode(encoded, Base64.DEFAULT), Charsets.UTF_8))
+            } catch (_: Exception) { JSONObject() }
             val runners = org.json.JSONArray()
             var total = 0.0
             var completed = 0
