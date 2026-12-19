@@ -28,7 +28,6 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.scale
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.rotate
 import androidx.compose.ui.text.font.FontWeight
@@ -42,10 +41,9 @@ import kotlinx.coroutines.delay
 import kotlin.math.PI
 import kotlin.math.sin
 
-private val SuccessMint = Color(0xFF55E0B5)
-private val SuccessBlue = Color(0xFF5D8CFF)
-private val SuccessViolet = Color(0xFF9B79FF)
-private val RenderNight = Color(0xFF080B13)
+private val SuccessMint = NextCutPalette.Lime
+private val SuccessBlue = NextCutPalette.Lime
+private val RenderNight = NextCutPalette.Background
 
 /** Show only after the render job reports success. Supply previewUri when the rendered MP4 is available locally. */
 @Composable
@@ -76,7 +74,6 @@ fun RenderCompleteScreen(
     }
 
     Box(modifier.fillMaxSize().background(RenderNight)) {
-        RenderAmbientGlow()
         if (reveal) CelebrationConfetti(Modifier.fillMaxSize())
         Column(
             Modifier.fillMaxSize().padding(horizontal = 20.dp, vertical = 18.dp),
@@ -86,7 +83,7 @@ fun RenderCompleteScreen(
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                 Text("NEXT CUT", color = Color.White, fontWeight = FontWeight.ExtraBold, letterSpacing = 2.4.sp, fontSize = 15.sp)
                 Spacer(Modifier.weight(1f))
-                Surface(color = Color(0x2255E0B5), shape = CircleShape, border = androidx.compose.foundation.BorderStroke(1.dp, Color(0x6655E0B5))) {
+                Surface(color = NextCutPalette.SurfaceElevated, shape = CircleShape, border = androidx.compose.foundation.BorderStroke(1.dp, NextCutPalette.Border)) {
                     Row(Modifier.padding(horizontal = 12.dp, vertical = 7.dp), verticalAlignment = Alignment.CenterVertically) {
                         Icon(Icons.Rounded.Verified, null, tint = SuccessMint, modifier = Modifier.size(14.dp))
                         Spacer(Modifier.width(6.dp))
@@ -100,28 +97,28 @@ fun RenderCompleteScreen(
                     val pop by animateFloatAsState(if (reveal) 1f else .4f, tween(650, easing = FastOutSlowInEasing), label = "successPop")
                     Box(
                         Modifier.size(82.dp).scale(pop).clip(CircleShape)
-                            .background(Brush.linearGradient(listOf(Color(0xFF174F49), Color(0xFF123A42))))
-                            .border(1.dp, Color(0x7755E0B5), CircleShape),
+                            .background(NextCutPalette.SurfaceElevated)
+                            .border(1.dp, NextCutPalette.Border, CircleShape),
                         contentAlignment = Alignment.Center
                     ) {
                         Icon(Icons.Rounded.Check, null, tint = SuccessMint, modifier = Modifier.size(48.dp))
                     }
                     Text("Render Complete!", color = Color.White, fontSize = 25.sp, fontWeight = FontWeight.Bold)
-                    Text("Your video is ready to watch", color = Color(0xFF9AA7C0), fontSize = 12.sp)
+                    Text("Your video is ready to watch", color = NextCutPalette.TextSecondary, fontSize = 12.sp)
                 }
             }
 
             AnimatedVisibility(visible = reveal, enter = fadeIn(tween(500, delayMillis = 180)) + expandVertically(tween(420, delayMillis = 180))) {
                 Column(
                     Modifier.fillMaxWidth().clip(RoundedCornerShape(27.dp))
-                        .background(Brush.linearGradient(listOf(Color(0xE81B263B), Color(0xE8111928))))
+                        .background(NextCutPalette.Surface)
                         .border(1.dp, Color(0x33FFFFFF), RoundedCornerShape(27.dp))
                         .padding(14.dp),
                     verticalArrangement = Arrangement.spacedBy(13.dp)
                 ) {
                     Box(
                         Modifier.fillMaxWidth().height(174.dp).clip(RoundedCornerShape(19.dp))
-                            .background(Brush.linearGradient(listOf(Color(0xFF182D5A), Color(0xFF3C2A68), Color(0xFF101B30)))),
+                            .background(NextCutPalette.Circle),
                         contentAlignment = Alignment.Center
                     ) {
                         if (player != null) {
@@ -142,7 +139,7 @@ fun RenderCompleteScreen(
                     }
 
                     Row(verticalAlignment = Alignment.CenterVertically) {
-                        Box(Modifier.size(45.dp).clip(RoundedCornerShape(14.dp)).background(Brush.linearGradient(listOf(SuccessBlue, SuccessViolet))), contentAlignment = Alignment.Center) {
+                        Box(Modifier.size(45.dp).clip(RoundedCornerShape(14.dp)).background(NextCutPalette.SurfaceElevated), contentAlignment = Alignment.Center) {
                             Icon(Icons.Rounded.Movie, null, tint = Color.White, modifier = Modifier.size(24.dp))
                         }
                         Spacer(Modifier.width(11.dp))
@@ -166,7 +163,7 @@ fun RenderCompleteScreen(
                         onClick = onDownload,
                         modifier = Modifier.fillMaxWidth().height(54.dp),
                         shape = RoundedCornerShape(17.dp),
-                        colors = ButtonDefaults.buttonColors(containerColor = SuccessBlue)
+                        colors = ButtonDefaults.buttonColors(containerColor = NextCutPalette.Lime, contentColor = NextCutPalette.Background)
                     ) {
                         Icon(Icons.Rounded.Download, null)
                         Spacer(Modifier.width(9.dp))
@@ -186,17 +183,9 @@ private fun RenderMetaCard(label: String, value: String, modifier: Modifier = Mo
         modifier.clip(RoundedCornerShape(13.dp)).background(Color(0x1FFFFFFF))
             .border(1.dp, Color(0x20FFFFFF), RoundedCornerShape(13.dp)).padding(horizontal = 10.dp, vertical = 9.dp)
     ) {
-        Text(label, color = Color(0xFF8795AE), fontSize = 8.sp, letterSpacing = .8.sp)
+        Text(label, color = NextCutPalette.TextMuted, fontSize = 8.sp, letterSpacing = .8.sp)
         Spacer(Modifier.height(4.dp))
         Text(value, color = valueColor, fontSize = 11.sp, fontWeight = FontWeight.Bold)
-    }
-}
-
-@Composable
-private fun RenderAmbientGlow() {
-    Canvas(Modifier.fillMaxSize()) {
-        drawCircle(Brush.radialGradient(listOf(Color(0x443B68D8), Color.Transparent), Offset(size.width * .86f, size.height * .12f), size.width * .72f), size.width * .72f, Offset(size.width * .86f, size.height * .12f))
-        drawCircle(Brush.radialGradient(listOf(Color(0x33965BEA), Color.Transparent), Offset(size.width * .1f, size.height * .68f), size.width * .65f), size.width * .65f, Offset(size.width * .1f, size.height * .68f))
     }
 }
 
@@ -204,7 +193,7 @@ private fun RenderAmbientGlow() {
 private fun CelebrationConfetti(modifier: Modifier = Modifier) {
     val progress = remember { Animatable(0f) }
     LaunchedEffect(Unit) { progress.animateTo(1f, tween(2800, easing = FastOutSlowInEasing)) }
-    val colors = listOf(SuccessBlue, SuccessViolet, SuccessMint, Color(0xFFFFC857), Color(0xFFFF78A8))
+    val colors = listOf(NextCutPalette.Lime)
     Canvas(modifier) {
         for (i in 0 until 42) {
             val seed = i * 137.5 * PI / 180.0
