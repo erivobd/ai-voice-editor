@@ -35,6 +35,10 @@ object NextCutGoogleAuth {
     suspend fun refreshCurrentUser(): FirebaseUser? = withContext(Dispatchers.IO) {
         val user = currentUser() ?: return@withContext null
         user.reload().await()
+        if (user.providerData.none { it.providerId == GoogleAuthProvider.PROVIDER_ID }) {
+            firebaseAuth?.signOut()
+            return@withContext null
+        }
         user
     }
 
