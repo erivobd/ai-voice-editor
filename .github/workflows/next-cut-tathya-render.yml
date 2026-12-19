@@ -1,182 +1,297 @@
-name: Next Cut Tathya Studio Render
+name: Next Cut Five-Runner Distributed Render
 run-name: Next Cut Render ${{ inputs.render_id }}
 on:
   workflow_dispatch:
     inputs:
       render_id:
-        description: Unique render ID
+        description: Unique render job ID
         required: true
         type: string
       zip_url:
-        description: Source ZIP asset URL
+        description: Uploaded source ZIP Release URL
         required: true
         type: string
-      composition_id:
-        description: Remotion composition ID
-        required: false
-        default: Main
+      sha256:
+        description: Source ZIP SHA-256
+        required: true
         type: string
-      crf:
-        description: H264 quality
-        required: false
-        default: '20'
-        type: choice
-        options: ['18', '20', '24']
+      output_name:
+        description: Final MP4 filename
+        required: true
+        type: string
 permissions:
   contents: write
 concurrency:
-  group: next-cut-render-${{ inputs.render_id }}
+  group: next-cut-job-${{ inputs.render_id }}
   cancel-in-progress: false
+
 jobs:
-  render:
+  prepare:
+    name: Prepare submitted project
     runs-on: ubuntu-latest
-    timeout-minutes: 120
-    env:
-      RENDER_ID: ${{ inputs.render_id }}
-      ZIP_URL: ${{ inputs.zip_url }}
-      INPUT_COMP_ID: ${{ inputs.composition_id }}
-      INPUT_CRF: ${{ inputs.crf }}
-      GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-      GH_REPO: ${{ github.repository }}
+    timeout-minutes: 30
+    outputs:
+      job_dir: ${{ steps.job.outputs.dir }}
+      output_name: ${{ steps.job.outputs.output_name }}
     steps:
       - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.sha }}
+          fetch-depth: 2
+          persist-credentials: false
+      - name: Prepare render metadata
+        id: job
+        env:
+          RENDER_ID: ${{ inputs.render_id }}
+          OUTPUT_NAME_INPUT: ${{ inputs.output_name }}
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          JOB_DIR=".nextcut/jobs/$RENDER_ID"
+          OUTPUT_NAME="$(python3 -c 'import pathlib,re,sys; n=pathlib.PurePath(sys.argv[1]).name; s=pathlib.Path(n).stem; s=re.sub(r"[^A-Za-z0-9._ -]+","_",s).strip() or "Project"; print(s+".mp4")' "$OUTPUT_NAME_INPUT")"
+          echo "dir=$JOB_DIR" >> "$GITHUB_OUTPUT"
+          echo "output_name=$OUTPUT_NAME" >> "$GITHUB_OUTPUT"
+          node - "$JOB_DIR" "$RENDER_ID" <<'NODE'
+          const path=process.argv[2],id=process.argv[3],token=process.env.GH_TOKEN;
+          const api="https://api.github.com/repos/"+process.env.GITHUB_REPOSITORY+"/contents/"+path+"/progress.json";
+          const headers={Authorization:"Bearer "+token,Accept:"application/vnd.github+json","X-GitHub-Api-Version":"2022-11-28","Content-Type":"application/json"};
+          (async()=>{
+            let sha; const get=await fetch(api+"?ref=main",{headers});
+            if(get.ok) sha=(await get.json()).sha; else if(get.status!==404) throw new Error("Progress init read failed: "+get.status);
+            const payload={percent:5,phase:"Preparing",message:"ZIP received. Preparing five parallel frame runners.",updatedAt:new Date().toISOString(),completedChunks:0,totalChunks:5,runners:Array.from({length:5},(_,i)=>({runner:i+1,progress:0,status:"queued"}))};
+            const put=await fetch(api,{method:"PUT",headers,body:JSON.stringify({message:"[skip ci] Next Cut render queued "+id,content:Buffer.from(JSON.stringify(payload)).toString("base64"),branch:"main",...(sha?{sha}:{})})});
+            if(!put.ok) throw new Error("Progress init write failed: "+put.status+" "+await put.text());
+          })().catch(e=>{console.error(e);process.exit(1)});
+          NODE
+      - name: Download and verify source ZIP
+        env:
+          ZIP_URL: ${{ inputs.zip_url }}
+          EXPECTED_SHA256: ${{ inputs.sha256 }}
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          case "$ZIP_URL" in https://github.com/*) ;; *) echo "::error::Invalid source ZIP URL"; exit 1;; esac
+          curl --fail --location --silent --show-error --retry 4 --retry-all-errors \
+            -H "Authorization: Bearer $GH_TOKEN" "$ZIP_URL" -o /tmp/next-cut-project.zip
+          test -s /tmp/next-cut-project.zip
+          SIZE="$(stat -c%s /tmp/next-cut-project.zip)"
+          if [ "$SIZE" -gt 524288000 ]; then echo "::error::ZIP exceeds 500 MiB"; exit 1; fi
+          echo "$EXPECTED_SHA256  /tmp/next-cut-project.zip" | sha256sum -c -
+      - name: Validate project
+        run: python3 scripts/validate_remotion_zip.py /tmp/next-cut-project.zip /tmp/next-cut-project
+      - uses: actions/upload-artifact@v4
+        with:
+          name: nextcut-source-${{ github.run_id }}
+          path: /tmp/next-cut-project.zip
+          retention-days: 1
+
+  render-chunk:
+    name: Frame runner ${{ matrix.chunk }}
+    needs: prepare
+    runs-on: ubuntu-latest
+    timeout-minutes: 180
+    strategy:
+      fail-fast: false
+      max-parallel: 5
+      matrix:
+        chunk: [0, 1, 2, 3, 4]
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - uses: actions/download-artifact@v4
+        with:
+          name: nextcut-source-${{ github.run_id }}
+          path: /tmp/nextcut-input
+      - name: Extract source project
+        run: python3 scripts/validate_remotion_zip.py /tmp/nextcut-input/next-cut-project.zip /tmp/next-cut-project
       - uses: actions/setup-node@v4
         with:
-          node-version: '20'
-      - uses: actions/cache@v4
-        with:
-          path: |
-            ~/.npm
-            ~/.cache/remotion
-          key: nextcut-remotion-${{ runner.os }}-node20-v1
-      - name: Download source ZIP and update progress
-        shell: bash
+          node-version: "22"
+      - name: Install project dependencies
         run: |
           set -euo pipefail
-          update_progress() {
-            node - "$1" "$2" "$3" "${4:-processing}" <<'NODE'
-          const {execFileSync}=require('child_process');
-          const [percent,stage,detail,status]=process.argv.slice(2);
-          const tag='src-'+process.env.RENDER_ID;
-          let meta={};
-          try { meta=JSON.parse(execFileSync('gh',['release','view',tag,'--json','body','-q','.body'],{encoding:'utf8'}).trim()); } catch {}
-          meta.progress={percent:Number(percent),stage,detail,status,updatedAt:Date.now()};
-          execFileSync('gh',['release','edit',tag,'--notes',JSON.stringify(meta)],{stdio:'ignore'});
-          NODE
-          }
-          update_progress 5 "প্রজেক্ট ডাউনলোড হচ্ছে" "ZIP ফাইল GitHub থেকে নামানো হচ্ছে"
-          curl -fL --retry 4 --retry-all-errors -H "Authorization: Bearer $GH_TOKEN" "$ZIP_URL" -o /tmp/project.zip
-          test -s /tmp/project.zip
-          mkdir -p project_workspace
-          unzip -q /tmp/project.zip -d project_workspace
-          chmod -R u+rwX project_workspace
-          update_progress 12 "প্রজেক্ট প্রস্তুত হচ্ছে" "ZIP extract সম্পন্ন"
-      - name: Validate project and install dependencies
-        id: setup
-        shell: bash
-        run: |
-          set -euo pipefail
-          PKG="$(find project_workspace -name package.json -not -path '*/node_modules/*' | head -n 1)"
-          if [ -z "$PKG" ]; then echo "::error::ZIP-এ package.json পাওয়া যায়নি"; exit 1; fi
-          PROJECT_DIR="$(dirname "$PKG")"
-          echo "project_dir=$PROJECT_DIR" >> "$GITHUB_OUTPUT"
-          cd "$PROJECT_DIR"
-          node -e "const p=require('./package.json');const d={...p.dependencies,...p.devDependencies};for(const x of ['remotion','@remotion/cli','@remotion/bundler','@remotion/renderer'])if(!d[x])throw new Error('Missing Remotion dependency: '+x)"
-          node - "$RENDER_ID" <<'NODE'
-          const {execFileSync}=require("child_process");
-          const tag="src-"+process.argv[2];
-          let meta=JSON.parse(execFileSync("gh",["release","view",tag,"--json","body","-q",".body"],{encoding:"utf8"}).trim());
-          meta.progress={percent:16,stage:"প্যাকেজ ইনস্টল হচ্ছে",detail:"Remotion dependencies প্রস্তুত হচ্ছে",status:"processing",updatedAt:Date.now()};
-          execFileSync("gh",["release","edit",tag,"--notes",JSON.stringify(meta)],{stdio:"ignore"});
-          NODE
-          if [ -f package-lock.json ]; then npm ci --legacy-peer-deps --no-audit --no-fund; else npm install --legacy-peer-deps --no-audit --no-fund; fi
-          npx remotion browser ensure
-      - name: Render MP4 with live progress
+          PROJECT_ROOT="$(python3 -c 'import json;print(json.load(open("/tmp/nextcut-project-info"))["projectRoot"])')"
+          cd "$PROJECT_ROOT"
+          if [ -f package-lock.json ]; then npm ci --no-audit --no-fund; else npm install --no-audit --no-fund; fi
+      - name: Render this runner's frame range
         env:
-          PROJECT_DIR: ${{ steps.setup.outputs.project_dir }}
-        shell: bash
+          GH_TOKEN: ${{ github.token }}
+          JOB_ID: ${{ inputs.render_id }}
+          JOB_DIR: ${{ needs.prepare.outputs.job_dir }}
+          CHUNK_INDEX: ${{ matrix.chunk }}
+          CHUNK_DIR: /tmp/nextcut-chunks
+          GITHUB_REPOSITORY: ${{ github.repository }}
         run: |
           set -euo pipefail
-          cd "$PROJECT_DIR"
-          ENTRY=""
-          for candidate in src/index.ts src/index.tsx src/index.js src/index.jsx; do
-            if [ -f "$candidate" ]; then ENTRY="$candidate"; break; fi
-          done
-          if [ -z "$ENTRY" ]; then ENTRY="$(find . -maxdepth 4 \( -name index.ts -o -name index.tsx -o -name index.js -o -name index.jsx \) -not -path '*/node_modules/*' | head -n 1)"; fi
-          test -n "$ENTRY" || { echo "::error::Remotion entry point পাওয়া যায়নি"; exit 1; }
-          COMP="$INPUT_COMP_ID"
-          if [ -z "$COMP" ] || [ "$COMP" = "Main" ]; then
-            LIST="$(npx remotion compositions "$ENTRY" --quiet 2>/dev/null || true)"
-            if ! printf '%s' "$LIST" | grep -qE '(^|[[:space:]])Main([[:space:]]|$)'; then
-              COMP="$(printf '%s\n' "$LIST" | grep -E '^[A-Za-z0-9_-]+' | tail -n 1 | awk '{print $1}')"
+          PROJECT_ROOT="$(python3 -c 'import json;print(json.load(open("/tmp/nextcut-project-info"))["projectRoot"])')"
+          ENTRY="$(python3 -c 'import json;print(json.load(open("/tmp/nextcut-project-info"))["entryPoint"])')"
+          COMP="$(python3 -c 'import json;print(json.load(open("/tmp/nextcut-project-info"))["compositionId"])')"
+          OUT="$(python3 -c 'import json;print(json.load(open("/tmp/nextcut-project-info"))["output"])')"
+          export PROJECT_ROOT ENTRY COMP OUT
+          cp "$GITHUB_WORKSPACE/scripts/nextcut-distributed-render.mjs" "$PROJECT_ROOT/.nextcut-distributed-render.mjs"
+          cd "$PROJECT_ROOT"
+          node .nextcut-distributed-render.mjs worker
+          rm -f .nextcut-distributed-render.mjs
+      - name: Upload rendered video and audio chunk
+        if: success()
+        uses: actions/upload-artifact@v4
+        with:
+          name: nextcut-chunk-${{ matrix.chunk }}
+          path: /tmp/nextcut-chunks/*
+          if-no-files-found: ignore
+          retention-days: 1
+
+  finalize:
+    name: Combine chunks and publish MP4
+    needs: [prepare, render-chunk]
+    if: always()
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - name: Download source ZIP
+        if: needs.prepare.result == 'success'
+        uses: actions/download-artifact@v4
+        with:
+          name: nextcut-source-${{ github.run_id }}
+          path: /tmp/nextcut-input
+      - name: Download all five chunk artifacts
+        if: needs.prepare.result == 'success' && needs.render-chunk.result == 'success'
+        uses: actions/download-artifact@v4
+        with:
+          pattern: nextcut-chunk-*
+          path: /tmp/nextcut-chunks
+          merge-multiple: true
+      - name: Validate project for mux
+        if: needs.prepare.result == 'success' && needs.render-chunk.result == 'success'
+        run: python3 scripts/validate_remotion_zip.py /tmp/nextcut-input/next-cut-project.zip /tmp/next-cut-project
+      - uses: actions/setup-node@v4
+        if: needs.prepare.result == 'success' && needs.render-chunk.result == 'success'
+        with:
+          node-version: "22"
+      - name: Install dependencies for final mux
+        if: needs.prepare.result == 'success' && needs.render-chunk.result == 'success'
+        run: |
+          set -euo pipefail
+          PROJECT_ROOT="$(python3 -c 'import json;print(json.load(open("/tmp/nextcut-project-info"))["projectRoot"])')"
+          cd "$PROJECT_ROOT"
+          if [ -f package-lock.json ]; then npm ci --no-audit --no-fund; else npm install --no-audit --no-fund; fi
+      - name: Combine rendered chunks into MP4
+        id: combine
+        if: needs.prepare.result == 'success' && needs.render-chunk.result == 'success'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          JOB_ID: ${{ inputs.render_id }}
+          JOB_DIR: ${{ needs.prepare.outputs.job_dir }}
+          CHUNK_DIR: /tmp/nextcut-chunks
+          GITHUB_REPOSITORY: ${{ github.repository }}
+        run: |
+          set -euo pipefail
+          PROJECT_ROOT="$(python3 -c 'import json;print(json.load(open("/tmp/nextcut-project-info"))["projectRoot"])')"
+          ENTRY="$(python3 -c 'import json;print(json.load(open("/tmp/nextcut-project-info"))["entryPoint"])')"
+          COMP="$(python3 -c 'import json;print(json.load(open("/tmp/nextcut-project-info"))["compositionId"])')"
+          OUT="$(python3 -c 'import json;print(json.load(open("/tmp/nextcut-project-info"))["output"])')"
+          export PROJECT_ROOT ENTRY COMP OUT
+          cp "$GITHUB_WORKSPACE/scripts/nextcut-distributed-render.mjs" "$PROJECT_ROOT/.nextcut-distributed-render.mjs"
+          cd "$PROJECT_ROOT"
+          node .nextcut-distributed-render.mjs combine
+          rm -f .nextcut-distributed-render.mjs
+          test -s "$GITHUB_WORKSPACE/$OUT"
+      - name: Apply uploaded ZIP filename to final MP4
+        if: steps.combine.outcome == 'success'
+        env:
+          OUTPUT_NAME: ${{ needs.prepare.outputs.output_name }}
+        run: |
+          set -euo pipefail
+          OUT="$(python3 -c 'import json;print(json.load(open("/tmp/nextcut-project-info"))["output"])')"
+          SOURCE="$GITHUB_WORKSPACE/$OUT"
+          TARGET="$GITHUB_WORKSPACE/$OUTPUT_NAME"
+          test -s "$SOURCE"
+          if [ "$SOURCE" != "$TARGET" ]; then mv "$SOURCE" "$TARGET"; fi
+          test -s "$TARGET"
+          echo "Published filename: $OUTPUT_NAME"
+      - name: Publish final MP4 as Release asset
+        id: release
+        if: steps.combine.outcome == 'success'
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: render-${{ inputs.render_id }}
+          name: Next Cut Render ${{ inputs.render_id }}
+          body: "Rendered with five parallel frame runners. Render ID: ${{ inputs.render_id }}."
+          files: ${{ github.workspace }}/${{ needs.prepare.outputs.output_name }}
+          prerelease: true
+          draft: false
+          fail_on_unmatched_files: true
+          generate_release_notes: false
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      - name: Mark preview ready
+        if: steps.release.outcome == 'success'
+        continue-on-error: true
+        env:
+          GH_TOKEN: ${{ github.token }}
+          JOB_DIR: ${{ needs.prepare.outputs.job_dir }}
+        run: |
+          node <<'JS'
+          (async()=>{const api="https://api.github.com/repos/erivobd/ai-voice-editor/contents";const file=process.env.JOB_DIR+"/progress.json";const headers={Authorization:"Bearer "+process.env.GH_TOKEN,Accept:"application/vnd.github+json","X-GitHub-Api-Version":"2022-11-28"};const get=await fetch(api+"/"+file+"?ref=main",{headers});if(!get.ok)throw new Error("Progress read failed "+get.status);const current=await get.json();const payload={percent:100,phase:"Render complete",message:"Five-runner render completed. MP4 is ready to preview and download.",updatedAt:new Date().toISOString()};const put=await fetch(api+"/"+file,{method:"PUT",headers:{...headers,"Content-Type":"application/json"},body:JSON.stringify({message:"[skip ci] Next Cut render complete",content:Buffer.from(JSON.stringify(payload)).toString("base64"),branch:"main",sha:current.sha})});if(!put.ok)throw new Error("Progress write failed "+put.status);})().catch(e=>{console.error(e);process.exit(1)});
+          JS
+      - name: Mark render failed
+        if: always() && (failure() || needs.prepare.result != 'success' || needs.render-chunk.result != 'success')
+        continue-on-error: true
+        env:
+          GH_TOKEN: ${{ github.token }}
+          JOB_DIR: ${{ needs.prepare.outputs.job_dir }}
+        run: |
+          if [ -z "$JOB_DIR" ]; then exit 0; fi
+          node <<'JS'
+          (async()=>{const api="https://api.github.com/repos/erivobd/ai-voice-editor/contents";const file=process.env.JOB_DIR+"/progress.json";const headers={Authorization:"Bearer "+process.env.GH_TOKEN,Accept:"application/vnd.github+json","X-GitHub-Api-Version":"2022-11-28"};const get=await fetch(api+"/"+file+"?ref=main",{headers});let sha;if(get.ok)sha=(await get.json()).sha;const payload={percent:0,phase:"Failed",message:"Parallel render failed. Check GitHub Actions logs.",updatedAt:new Date().toISOString()};const put=await fetch(api+"/"+file,{method:"PUT",headers:{...headers,"Content-Type":"application/json"},body:JSON.stringify({message:"[skip ci] Next Cut render failed",content:Buffer.from(JSON.stringify(payload)).toString("base64"),branch:"main",...(sha?{sha}:{})})});if(!put.ok)throw new Error("Failed-state write failed "+put.status);})().catch(console.error);
+          JS
+      - name: Send completion email
+        if: steps.release.outcome == 'success'
+        continue-on-error: true
+        env:
+          SMTP_EMAIL: ${{ secrets.SMTP_EMAIL }}
+          SMTP_APP_PASSWORD: ${{ secrets.SMTP_APP_PASSWORD }}
+          JOB_DIR: ${{ needs.prepare.outputs.job_dir }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+          RUN_NUMBER: ${{ github.run_number }}
+        run: |
+          python3 - <<'PY'
+          import os,smtplib
+          from email.message import EmailMessage
+          address=(os.environ.get("SMTP_EMAIL") or "").strip()
+          password=(os.environ.get("SMTP_APP_PASSWORD") or "").replace(" ","").strip()
+          if not address or not password:
+            print("SMTP secrets not configured; skipping email."); raise SystemExit(0)
+          msg=EmailMessage()
+          msg["Subject"]="Next Cut render completed - Run #"+os.environ["RUN_NUMBER"]
+          msg["From"]=address; msg["To"]=address
+          msg.set_content("Your Next Cut five-runner render completed.\n\nJob: "+os.environ["JOB_DIR"]+"\nActions: "+os.environ["RUN_URL"])
+          with smtplib.SMTP("smtp.gmail.com",587,timeout=30) as server:
+            server.starttls(); server.login(address,password); server.send_message(msg)
+          PY
+      - name: Clean uploaded source and progress files
+        if: always() && needs.prepare.result == 'success'
+        env:
+          JOB_DIR: ${{ needs.prepare.outputs.job_dir }}
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if [ -n "$JOB_DIR" ]; then
+            git config user.name "github-actions[bot]"
+            git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+            git remote set-url origin "https://x-access-token:$GH_TOKEN@github.com/$GITHUB_REPOSITORY.git"
+            git fetch origin main
+            git reset --hard origin/main
+            git rm -r --ignore-unmatch "$JOB_DIR"
+            if ! git diff --cached --quiet; then
+              git commit -m "chore(next-cut): clean submitted source job"
+              git push origin HEAD:main
             fi
           fi
-          COMP="${COMP:-Main}"
-          CRF="${INPUT_CRF:-20}"
-          node - "$RENDER_ID" "$ENTRY" "$COMP" "$CRF" <<'NODE'
-          const {spawn,execFileSync}=require('child_process');
-          const [id,entry,comp,crf]=process.argv.slice(2);
-          const tag='src-'+id;
-          let meta={};
-          try { meta=JSON.parse(execFileSync('gh',['release','view',tag,'--json','body','-q','.body'],{encoding:'utf8'}).trim()); } catch {}
-          const update=(percent,stage,detail,status='processing')=>{
-            meta.progress={percent,stage,detail,status,updatedAt:Date.now()};
-            try { execFileSync('gh',['release','edit',tag,'--notes',JSON.stringify(meta)],{stdio:'ignore'}); } catch {}
-          };
-          update(20,'ভিডিও রেন্ডার হচ্ছে','Remotion composition '+comp+' চালু হয়েছে');
-          const child=spawn('npx',['remotion','render',entry,comp,'/tmp/output.mp4','--codec=h264','--crf='+crf,'--pixel-format=yuv420p','--concurrency=2'],{stdio:['ignore','pipe','pipe']});
-          let buffer='';
-          let lastUpdate=0;
-          const parse=(chunk)=>{
-            const t=chunk.toString(); process.stdout.write(t); buffer=(buffer+t).slice(-5000);
-            const matches=[...buffer.matchAll(/(?:Rendered|Encoded|Stitched)\s+(\d+)\s*\/\s*(\d+)/gi)];
-            const m=matches[matches.length-1];
-            if(m){const now=Date.now();const cur=Number(m[1]),total=Number(m[2]);if(total>0 && now-lastUpdate>6000){lastUpdate=now;const pct=Math.min(94,Math.max(20,Math.round(20+cur/total*74)));update(pct,'ভিডিও রেন্ডার হচ্ছে','ফ্রেম '+cur+' / '+total);}}
-          };
-          child.stdout.on('data',parse); child.stderr.on('data',parse);
-          child.on('close',code=>{if(code===0)update(96,'MP4 প্রকাশ হচ্ছে','ভিডিও ফাইল Release-এ আপলোড হচ্ছে');else update(20,'রেন্ডার ব্যর্থ হয়েছে','Remotion exit code '+code,'failed');process.exit(code??1);});
-          NODE
-      - name: Read output filename
-        id: output
-        shell: bash
-        run: |
-          set -euo pipefail
-          NAME="$(gh release view "src-$RENDER_ID" --json body -q '.body' | node -e "let s='';process.stdin.on('data',d=>s+=d).on('end',()=>{const m=JSON.parse(s);console.log(m.outputFileName||'Project.mp4')})")"
-          NAME="$(basename "$NAME" | tr -cd 'A-Za-z0-9._ -')"
-          [[ "$NAME" == *.mp4 ]] || NAME="Project.mp4"
-          echo "name=$NAME" >> "$GITHUB_OUTPUT"
-          cp /tmp/output.mp4 "/tmp/$NAME"
-          if command -v ffmpeg >/dev/null 2>&1; then
-            ffmpeg -y -ss 1 -i /tmp/output.mp4 -frames:v 1 -vf "scale=640:-2" /tmp/documentary-preview.jpg >/dev/null 2>&1 || true
-          fi
-      - name: Publish MP4 Release
-        env:
-          OUTPUT_NAME: ${{ steps.output.outputs.name }}
-        run: |
-          set -euo pipefail
-          FILES=("/tmp/$OUTPUT_NAME")
-          if [ -s /tmp/documentary-preview.jpg ]; then FILES+=(/tmp/documentary-preview.jpg); fi
-          gh release create "render-$RENDER_ID" "${FILES[@]}" --title "Next Cut Render $RENDER_ID" --notes "Rendered by the Tathya Studio single-runner architecture." --prerelease
-      - name: Mark render complete
-        if: success()
-        run: |
-          set -euo pipefail
-          node - "$RENDER_ID" <<'NODE'
-          const {execFileSync}=require('child_process');
-          const id=process.argv[2],tag='src-'+id;
-          let meta=JSON.parse(execFileSync('gh',['release','view',tag,'--json','body','-q','.body'],{encoding:'utf8'}).trim());
-          meta.progress={percent:100,stage:'রেন্ডার সম্পন্ন',detail:'MP4 তৈরি হয়েছে। এখন Preview ও Download করা যাবে।',status:'success',updatedAt:Date.now()};
-          execFileSync('gh',['release','edit',tag,'--notes',JSON.stringify(meta)],{stdio:'ignore'});
-          NODE
-      - name: Mark render failed
-        if: failure() || cancelled()
-        run: |
-          node - "$RENDER_ID" <<'NODE'
-          const {execFileSync}=require('child_process');
-          const id=process.argv[2],tag='src-'+id;
-          try {
-            let meta=JSON.parse(execFileSync('gh',['release','view',tag,'--json','body','-q','.body'],{encoding:'utf8'}).trim());
-            meta.progress={percent:meta.progress?.percent||0,stage:'রেন্ডার ব্যর্থ হয়েছে',detail:'GitHub Actions log দেখুন।',status:'failed',updatedAt:Date.now()};
-            execFileSync('gh',['release','edit',tag,'--notes',JSON.stringify(meta)],{stdio:'ignore'});
-          } catch(e) { console.log('Could not update failed status:',e.message); }
-          NODE
