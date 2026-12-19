@@ -1765,3 +1765,5 @@ private fun SettingsPage(
         }
     }
 }
+
+// Build verification note: Coil Compose is declared in android/app/build.gradle.kts.
