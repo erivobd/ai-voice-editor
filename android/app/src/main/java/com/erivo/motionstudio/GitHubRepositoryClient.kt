@@ -450,6 +450,10 @@ object GitHubRepositoryClient {
     suspend fun waitForRender(token: String, submittedJob: String, onStatus: (String) -> Unit): NextCutRenderRun =
         withContext(Dispatchers.IO) {
             val renderId = submittedJob.substringBefore("@")
+            val commitSha = submittedJob.substringAfter("@", "").trim()
+            require(commitSha.matches(Regex("[0-9a-fA-F]{40}"))) {
+                "Invalid render job reference. Please upload the project ZIP again."
+            }
             val deadline = System.currentTimeMillis() + 3L * 60 * 60 * 1000
             var run: JSONObject? = null
             while (System.currentTimeMillis() < deadline && run == null) {
