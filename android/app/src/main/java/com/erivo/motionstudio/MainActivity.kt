@@ -653,18 +653,6 @@ private fun NextCutApp(context: Context, onDownloadUpdate: (AppReleaseUpdate) ->
                             TextButton(onClick = { updateDownloadId = null; updateDownloadProgress = 0; updateDialog = true; updateProgressDialog = false }) {
                                 Text(if (english) "Retry download" else "আবার ডাউনলোড")
                             }
-                        } else {
-                            TextButton(onClick = { updateDownloadId?.let { id ->
-                                val manager = context.getSystemService(Context.DOWNLOAD_SERVICE) as DownloadManager
-                                manager.remove(id)
-                                updateDownloadId = null
-                                updateDownloadProgress = 0
-                                updateDownloadStatus = if (english) "Download cancelled. Tap retry to continue." else "ডাউনলোড বন্ধ হয়েছে। আবার চেষ্টা করো।"
-                                updateDialog = true
-                                updateProgressDialog = false
-                            } }) {
-                                Text(if (english) "Retry / restart" else "আবার শুরু করো")
-                            }
                         }
                     },
                     dismissButton = { }
