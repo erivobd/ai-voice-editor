@@ -40,9 +40,14 @@ class NextCutRenderWorker(
             ?: return Result.failure(workDataOf("status" to "GitHub connection is missing. Please reconnect GitHub."))
 
         var activeJobId: String? = null
+        val jobPrefs = applicationContext.getSharedPreferences("nextcut_cloud_jobs", Context.MODE_PRIVATE)
+        val uriKey = java.security.MessageDigest.getInstance("SHA-256")
+            .digest(uriText.toByteArray(Charsets.UTF_8))
+            .joinToString("") { "%02x".format(it) }
+        val savedJobKey = "submitted_job_$uriKey"
         return try {
             createNotificationChannel()
-            publishState(0, "Uploading project ZIP to GitHub…", "Uploading")
+            publishState(0, "Checking cloud job status…", "Reconnecting")
             setForeground(foregroundInfo("Uploading project ZIP…", 0, false))
 
             if (GitHubDeviceAuth.validateToken(token) == false) {
@@ -54,14 +59,20 @@ class NextCutRenderWorker(
             var lastProgressAt = 0L
             var lastReportedBytes = 0L
             val parallelJobs = inputData.getInt(KEY_PARALLEL_JOBS, 5).coerceIn(1, 5)
-            val submittedJob = GitHubRepositoryClient.uploadZip(
+            // Once GitHub has accepted the complete ZIP, persist its cloud job reference.
+            // A temporary loss of connectivity must resume monitoring, never upload again.
+            var submittedJob = jobPrefs.getString(savedJobKey, null)
+            if (submittedJob.isNullOrBlank()) {
+                publishState(0, "Uploading project ZIP to GitHub…", "Uploading")
+                setForeground(foregroundInfo("Uploading project ZIP…", 0, false))
+                submittedJob = GitHubRepositoryClient.uploadZip(
                 applicationContext, Uri.parse(uriText), token, maxParallel = parallelJobs,
                 onJobId = { id ->
                     activeJobId = id
                     runBlocking { publishState(0, "Preparing upload · $id", "Uploading", jobId = id) }
                 }
-            ) { uploaded, total ->
-                uploadedBytes = uploaded
+                ) { uploaded, total ->
+                    uploadedBytes = uploaded
                 totalZipBytes = total
                 val now = SystemClock.elapsedRealtime()
                 val shouldPublish = now - lastProgressAt >= 500L ||
@@ -78,9 +89,15 @@ class NextCutRenderWorker(
                     lastProgressAt = now
                     lastReportedBytes = uploaded
                 }
+                }
+                jobPrefs.edit().putString(savedJobKey, submittedJob).apply()
+                activeJobId = submittedJob.substringBefore("@")
+                publishState(0, "ZIP uploaded. Cloud job saved. Waiting for render…", "Queued", 100, uploadedBytes, totalZipBytes, activeJobId)
+            } else {
+                activeJobId = submittedJob.substringBefore("@")
+                publishState(0, "Internet restored. Reconnecting to cloud render…", "Reconnecting", jobId = activeJobId)
+                setForeground(foregroundInfo("Reconnecting to cloud render…", 0, false))
             }
-            publishState(0, "ZIP uploaded successfully. Starting cloud render…", "Preparing project", 100, uploadedBytes, totalZipBytes)
-            setForeground(foregroundInfo("ZIP uploaded. Preparing cloud render…", 100, false))
 
             val run = GitHubRepositoryClient.waitForRender(token, submittedJob) { message ->
                 runBlocking {
@@ -102,6 +119,7 @@ class NextCutRenderWorker(
             val previewUrl = "https://github.com/erivobd/ai-voice-editor/releases/download/render-" + run.number + "/documentary.mp4"
             publishState(100, "Render complete. Stream the preview online, then download only if you want to save it.", "Preview ready")
             setForeground(foregroundInfo("Render complete. Online preview is ready.", 100, true))
+            jobPrefs.edit().remove(savedJobKey).apply()
             Result.success(workDataOf(
                 "progress" to 100,
                 "status" to "Preview ready. Watch online, then tap Download MP4 to save it.",
@@ -109,18 +127,21 @@ class NextCutRenderWorker(
                 "file_name" to ("NextCut-" + run.number + ".mp4")
             ))
         } catch (cancelled: CancellationException) {
-            withContext(NonCancellable) {
-                val jobId = activeJobId
-                if (!jobId.isNullOrBlank()) {
-                    runCatching { GitHubRepositoryClient.cancelRenderForJob(token, jobId) }
-                }
-            }
+            // WorkManager may stop this worker when Android loses connectivity or reclaims
+            // background execution. Never cancel the remote GitHub render in that case.
+            // The saved job reference lets the next worker instance resume monitoring.
             throw cancelled
         } catch (error: Exception) {
-            val message = error.message ?: "Cloud render failed."
-            publishState(0, message, "Failed")
-            setForeground(foregroundInfo("Render failed: $message", 0, true))
-            Result.failure(workDataOf("status" to message))
+            val message = error.message ?: "Cloud render temporarily unavailable."
+            if (isTransientNetworkError(error)) {
+                publishState(0, "Connection interrupted. Cloud render is kept running. Waiting for internet…", "Reconnecting", jobId = activeJobId)
+                setForeground(foregroundInfo("Connection interrupted. Cloud render continues online.", 0, false))
+                Result.retry()
+            } else {
+                publishState(0, message, "Failed")
+                setForeground(foregroundInfo("Render failed: $message", 0, true))
+                Result.failure(workDataOf("status" to message))
+            }
         }
     }
 
@@ -144,6 +165,17 @@ class NextCutRenderWorker(
             "job_id" to (jobId ?: ""),
             "runner_progress" to runnerProgress.take(4000)
         ))
+    }
+
+    private fun isTransientNetworkError(error: Throwable): Boolean {
+        var current: Throwable? = error
+        while (current != null) {
+            if (current is java.io.IOException) return true
+            val message = current.message.orEmpty().lowercase()
+            if (listOf("network", "socket", "timeout", "connection reset", "unable to resolve", "failed to connect", "no route to host").any { it in message }) return true
+            current = current.cause
+        }
+        return false
     }
 
     private fun formatMb(bytes: Long): String =
