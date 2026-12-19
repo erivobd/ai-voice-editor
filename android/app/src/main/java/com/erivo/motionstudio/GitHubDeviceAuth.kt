@@ -33,7 +33,7 @@ object GitHubDeviceAuth {
     suspend fun requestDeviceCode(): GitHubDeviceCode = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
         val body = FormBody.Builder()
             .add("client_id", BuildConfig.GITHUB_CLIENT_ID)
-            .add("scope", "public_repo")
+            .add("scope", "read:user public_repo")
             .build()
         val request = Request.Builder().url(DEVICE_URL)
             .header("Accept", "application/json").post(body).build()
@@ -114,10 +114,10 @@ object GitHubDeviceAuth {
     }
 
     fun getToken(context: Context): String? {
-        // Prefer the build-time STUDIO_TOKEN vault; retain the local token as fallback.
-        StudioTokenVault.getBundledToken(context)?.let { return it }
-        val packedText = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getString(TOKEN_KEY, null) ?: return null
-        return try {
+        // Each collaborator must use their own GitHub identity for project isolation.
+        // The bundled STUDIO_TOKEN remains a fallback for the repository owner only.
+        val packedText = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getString(TOKEN_KEY, null)
+        if (!packedText.isNullOrBlank()) return try {
             val packed = Base64.decode(packedText, Base64.NO_WRAP)
             val iv = packed.copyOfRange(0, 12)
             val encrypted = packed.copyOfRange(12, packed.size)
@@ -128,6 +128,7 @@ object GitHubDeviceAuth {
             clearToken(context)
             null
         }
+        return StudioTokenVault.getBundledToken(context)
     }
 
     fun clearToken(context: Context) {
