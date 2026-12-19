@@ -44,7 +44,7 @@ object NextCutGoogleAuth {
 
     suspend fun signIn(context: Context): FirebaseUser {
         check(initialize(context)) { "Firebase Authentication could not be initialized." }
-        val clientId = context.getString(R.string.default_web_client_id)
+        val clientId = "153898117826-m0332q8hlh5fqt447ohmnv1a5fv19ja6.apps.googleusercontent.com"
         require(clientId.isNotBlank()) { "Google OAuth Web Client ID is missing from google-services.json." }
 
         val googleIdOption = GetGoogleIdOption.Builder()
