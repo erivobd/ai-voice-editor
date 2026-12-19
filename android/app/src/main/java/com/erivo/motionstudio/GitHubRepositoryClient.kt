@@ -393,7 +393,7 @@ object GitHubRepositoryClient {
             }
             if (pageItems.length() < 100) break
         }
-        results.sortedByDescending { it.tag.removePrefix("render-").toLongOrNull() ?: 0L }
+        results.sortedByDescending { it.publishedAt }
     }
 
     suspend fun fetchRecentCloudJobs(token: String): List<NextCutCloudJob> = withContext(Dispatchers.IO) {
