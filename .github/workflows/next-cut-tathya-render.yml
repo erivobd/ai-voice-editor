@@ -44,6 +44,9 @@ jobs:
           echo "dir=$DIR" >> "$GITHUB_OUTPUT"
           echo "render_id=$(basename "$DIR")" >> "$GITHUB_OUTPUT"
           echo "manifest=$FILE" >> "$GITHUB_OUTPUT"
+          OWNER_LOGIN="$(python3 -c 'import json,pathlib,re,sys; v=json.loads(pathlib.Path(sys.argv[1]).read_text()).get("ownerLogin",""); print(v if re.fullmatch(r"[a-z0-9-]{1,39}",v) else "")' "$FILE")"
+          if [ -z "$OWNER_LOGIN" ]; then echo "::error::Job manifest has no valid ownerLogin. Reconnect with your own GitHub account."; exit 1; fi
+          echo "owner_login=$OWNER_LOGIN" >> "$GITHUB_OUTPUT"
           OUTPUT_NAME="$(python3 -c 'import json,pathlib,re,sys; m=json.loads(pathlib.Path(sys.argv[1]).read_text()); n=pathlib.PurePath(m.get("sourceZipName","Project.zip")).name; s=pathlib.Path(n).stem; s=re.sub(r"[^A-Za-z0-9._ -]+","_",s).strip() or "Project"; print(s+".mp4")' "$FILE")"
           echo "output_name=$OUTPUT_NAME" >> "$GITHUB_OUTPUT"
       - name: Reassemble or download and verify ZIP
@@ -253,9 +256,9 @@ jobs:
         if: steps.combine.outcome == 'success'
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: render-${{ needs.prepare.outputs.render_id }}
-          name: Next Cut Render ${{ needs.prepare.outputs.render_id }}
-          body: "Rendered with five parallel frame runners. Render ID: ${{ needs.prepare.outputs.render_id }}."
+          tag_name: render-${{ needs.prepare.outputs.owner_login }}-${{ needs.prepare.outputs.render_id }}
+          name: Next Cut Render · ${{ needs.prepare.outputs.owner_login }} · ${{ needs.prepare.outputs.render_id }}
+          body: "Rendered with five parallel frame runners. Owner: ${{ needs.prepare.outputs.owner_login }}. Render ID: ${{ needs.prepare.outputs.render_id }}."
           files: ${{ github.workspace }}/${{ needs.prepare.outputs.output_name }}
           prerelease: true
           draft: false
@@ -279,10 +282,11 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           RENDER_ID: ${{ needs.prepare.outputs.render_id }}
+          OWNER_LOGIN: ${{ needs.prepare.outputs.owner_login }}
         run: |
           node - "$RENDER_ID" <<'NODE'
           const {execFileSync}=require("child_process");
-          const id=process.argv[2],tag="src-"+id;
+          const id=process.argv[2],tag="src-"+process.env.OWNER_LOGIN+"-"+id;
           try {
             const body=execFileSync("gh",["release","view",tag,"--json","body","-q",".body"],{encoding:"utf8"}).trim();
             const meta=JSON.parse(body);
@@ -307,8 +311,9 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           RENDER_ID: ${{ needs.prepare.outputs.render_id }}
+          OWNER_LOGIN: ${{ needs.prepare.outputs.owner_login }}
         run: |
-          if [ -z "$RENDER_ID" ]; then exit 0; fi
+          if [ -z "$RENDER_ID" ] || [ -z "$OWNER_LOGIN" ]; then exit 0; fi
           node - "$RENDER_ID" <<'NODE'
           const {execFileSync}=require("child_process");
           const id=process.argv[2],tag="src-"+id;
