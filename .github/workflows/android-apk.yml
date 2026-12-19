@@ -3,6 +3,8 @@ name: Build Next Cut Android APK
 on:
   workflow_dispatch:
   push:
+    branches:
+      - fix/rewire-ui-streaming-integration
     paths:
       - 'android/**'
       - '*.gradle.kts'
