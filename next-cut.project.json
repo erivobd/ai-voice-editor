@@ -1,0 +1,5 @@
+{
+  "entryPoint": "smoke/index.tsx",
+  "compositionId": "Main",
+  "output": "smoke-test.mp4"
+}
