@@ -146,12 +146,17 @@ jobs:
           [[ "$NAME" == *.mp4 ]] || NAME="Project.mp4"
           echo "name=$NAME" >> "$GITHUB_OUTPUT"
           cp /tmp/output.mp4 "/tmp/$NAME"
+          if command -v ffmpeg >/dev/null 2>&1; then
+            ffmpeg -y -ss 1 -i /tmp/output.mp4 -frames:v 1 -vf "scale=640:-2" /tmp/documentary-preview.jpg >/dev/null 2>&1 || true
+          fi
       - name: Publish MP4 Release
         env:
           OUTPUT_NAME: ${{ steps.output.outputs.name }}
         run: |
           set -euo pipefail
-          gh release create "render-$RENDER_ID" "/tmp/$OUTPUT_NAME" --title "Next Cut Render $RENDER_ID" --notes "Rendered by the Tathya Studio single-runner architecture." --prerelease
+          FILES=("/tmp/$OUTPUT_NAME")
+          if [ -s /tmp/documentary-preview.jpg ]; then FILES+=(/tmp/documentary-preview.jpg); fi
+          gh release create "render-$RENDER_ID" "${FILES[@]}" --title "Next Cut Render $RENDER_ID" --notes "Rendered by the Tathya Studio single-runner architecture." --prerelease
       - name: Mark render complete
         if: success()
         run: |
