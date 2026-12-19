@@ -63,8 +63,8 @@ object GitHubRepositoryClient {
         require(login.matches(Regex("[a-z0-9-]{1,39}"))) { "Could not identify the signed-in GitHub account." }
         val repository = executeJson(token, "GET", "$API/repos/$OWNER/$REPO")
         val permissions = repository.optJSONObject("permissions")
-        if (permissions != null && !permissions.optBoolean("push") &&
-            !permissions.optBoolean("admin") && !permissions.optBoolean("maintain")) {
+        if (permissions == null || (!permissions.optBoolean("push") &&
+            !permissions.optBoolean("admin") && !permissions.optBoolean("maintain"))) {
             error("GitHub account @$login needs Write access to $OWNER/$REPO. Ask the repository owner to invite this account as a collaborator.")
         }
         login
