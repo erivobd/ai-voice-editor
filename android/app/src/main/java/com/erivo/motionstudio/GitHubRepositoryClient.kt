@@ -294,19 +294,31 @@ object GitHubRepositoryClient {
             val asset = uploadReleaseAsset(token, sourceRelease.getString("upload_url"), "project.zip", tempFile) { sent, total ->
                 onProgress(sent, total)
             }
+            val digest = MessageDigest.getInstance("SHA-256")
+            tempFile.inputStream().buffered(256 * 1024).use { input ->
+                val buffer = ByteArray(256 * 1024)
+                while (true) {
+                    val count = input.read(buffer)
+                    if (count < 0) break
+                    digest.update(buffer, 0, count)
+                }
+            }
+            val sha256 = digest.digest().joinToString("") { "%02x".format(it) }
+            val outputName = metadata.getString("outputFileName")
             val updatedMeta = JSONObject(metadata.toString()).put("sizeBytes", tempFile.length())
+                .put("sha256", sha256)
                 .put("sourceAssetUrl", asset.getString("browser_download_url"))
                 .put("progress", JSONObject()
                     .put("percent", 100).put("stage", "আপলোড সম্পন্ন")
-                    .put("detail", "GitHub Actions-এ রেন্ডার পাঠানো হচ্ছে")
+                    .put("detail", "পাঁচটি parallel runner-এ রেন্ডার পাঠানো হচ্ছে")
                     .put("status", "queued").put("updatedAt", System.currentTimeMillis()))
             executeJson(token, "PATCH", "$API/repos/$OWNER/$REPO/releases/${sourceRelease.getLong("id")}",
                 JSONObject().put("body", updatedMeta.toString()))
             val dispatch = JSONObject().put("ref", "main").put("inputs", JSONObject()
                 .put("render_id", renderId)
                 .put("zip_url", asset.getString("browser_download_url"))
-                .put("composition_id", "Main")
-                .put("crf", "20"))
+                .put("sha256", sha256)
+                .put("output_name", outputName))
             executeJson(token, "POST", "$API/repos/$OWNER/$REPO/actions/workflows/next-cut-tathya-render.yml/dispatches", dispatch)
             onProgress(tempFile.length(), totalSize)
             renderId
@@ -411,9 +423,10 @@ object GitHubRepositoryClient {
                 id = item.optLong("id"), number = item.optInt("run_number"), title = title,
                 status = item.optString("status", "queued"), conclusion = item.optString("conclusion"),
                 createdAt = item.optString("created_at"), url = item.optString("html_url"),
-                progressPercent = progress?.optJSONObject("progress")?.optInt("percent", 0)?.coerceIn(0,100) ?: 0,
-                phase = progress?.optJSONObject("progress")?.optString("stage").orEmpty(),
-                message = progress?.optJSONObject("progress")?.optString("detail").orEmpty()
+                progressPercent = progress?.optInt("percent", 0)?.coerceIn(0,100) ?: 0,
+                phase = progress?.optString("phase").orEmpty(),
+                message = progress?.optString("message").orEmpty(),
+                runnersJson = progress?.optJSONArray("runners")?.toString().orEmpty()
             )
         }
     }
@@ -442,10 +455,10 @@ object GitHubRepositoryClient {
                 val result = executeJson(token, "GET", "$API/repos/$OWNER/$REPO/actions/runs/$id")
                 val status = result.optString("status")
                 val conclusion = result.optString("conclusion")
-                val metadata = readRenderProgress(token, renderId)
-                val progress = metadata?.optJSONObject("progress")
+                val progress = readRenderProgress(token, renderId)
                 if (progress != null) {
-                    onStatus("PROGRESS|${progress.optInt("percent",0)}|${progress.optString("stage")}|${progress.optString("detail")}|")
+                    val runners = progress.optJSONArray("runners")?.toString().orEmpty()
+                    onStatus("PROGRESS|${progress.optInt("percent",0)}|${progress.optString("phase")}|${progress.optString("message")}|$runners")
                 } else {
                     onStatus(if (status == "queued") "Render queued…" else "GitHub render starting…")
                 }
@@ -465,8 +478,10 @@ object GitHubRepositoryClient {
 
     private fun readRenderProgress(token: String, renderId: String): JSONObject? {
         return try {
-            executeJson(token, "GET", "$API/repos/$OWNER/$REPO/releases/tags/src-$renderId")
-                .let { release -> JSONObject(release.optString("body")) }
+            val file = executeJson(token, "GET", "$API/repos/$OWNER/$REPO/contents/.nextcut/jobs/$renderId/progress.json?ref=main")
+            val encoded = file.optString("content").replace("\\n", "")
+            if (encoded.isBlank()) null
+            else JSONObject(String(Base64.decode(encoded, Base64.DEFAULT), Charsets.UTF_8))
         } catch (_: Exception) { null }
     }
 
