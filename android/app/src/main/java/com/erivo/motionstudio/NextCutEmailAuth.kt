@@ -22,9 +22,9 @@ object NextCutEmailAuth {
     @Synchronized
     fun initialize(context: Context): Boolean {
         if (initialized) return true
-        val apiKey = BuildConfig.FIREBASE_API_KEY.trim()
-        val appId = BuildConfig.FIREBASE_APP_ID.trim()
-        val projectId = BuildConfig.FIREBASE_PROJECT_ID.trim()
+        val apiKey = "AIzaSyCRW1e_6Tpv61koosb97n9-nMCqRMSPlI".trim()
+        val appId = "1:153898117826:android:c004323c316b6b09a6a95b"
+        val projectId = "next-cut-b1d21"
         if (apiKey.isBlank() || appId.isBlank() || projectId.isBlank()) return false
 
         val options = FirebaseOptions.Builder()
