@@ -114,21 +114,21 @@ object GitHubDeviceAuth {
     }
 
     fun getToken(context: Context): String? {
-        // Never use a shared privileged token bundled in the APK.
-        // Each collaborator must authorize their own GitHub account.
         val packedText = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getString(TOKEN_KEY, null)
-            ?: return null
-        return try {
-            val packed = Base64.decode(packedText, Base64.NO_WRAP)
-            val iv = packed.copyOfRange(0, 12)
-            val encrypted = packed.copyOfRange(12, packed.size)
-            val cipher = Cipher.getInstance("AES/GCM/NoPadding")
-            cipher.init(Cipher.DECRYPT_MODE, getOrCreateKey(), GCMParameterSpec(128, iv))
-            String(cipher.doFinal(encrypted), Charsets.UTF_8)
-        } catch (_: Exception) {
-            clearToken(context)
-            null
+        if (!packedText.isNullOrBlank()) {
+            try {
+                val packed = Base64.decode(packedText, Base64.NO_WRAP)
+                val iv = packed.copyOfRange(0, 12)
+                val encrypted = packed.copyOfRange(12, packed.size)
+                val cipher = Cipher.getInstance("AES/GCM/NoPadding")
+                cipher.init(Cipher.DECRYPT_MODE, getOrCreateKey(), GCMParameterSpec(128, iv))
+                return String(cipher.doFinal(encrypted), Charsets.UTF_8)
+            } catch (_: Exception) {
+                clearToken(context)
+            }
         }
+        // Use the encrypted repository Actions Secret packaged by the APK build.
+        return StudioTokenVault.getBundledToken(context)
     }
 
     fun clearToken(context: Context) {
