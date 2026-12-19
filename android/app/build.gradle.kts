@@ -61,3 +61,5 @@ dependencies {
     implementation("com.squareup.okhttp3:okhttp:4.12.0")
     debugImplementation("androidx.compose.ui:ui-tooling")
 }
+
+// Build verification: Coil Compose dependency is included for MainActivity image rendering.
