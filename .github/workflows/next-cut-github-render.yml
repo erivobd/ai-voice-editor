@@ -1,10 +1,8 @@
 name: Next Cut Five-Runner Distributed Render
 on:
-  push:
-    branches:
-      - main
-    paths:
-      - '.nextcut/jobs/**/job.json'
+  # Legacy renderer retained for manual recovery only.
+  # Automatic uploads are handled by next-cut-tathya-render.yml to prevent
+  # two workflows racing over the same job manifest and progress file.
   workflow_dispatch:
 permissions:
   contents: write
