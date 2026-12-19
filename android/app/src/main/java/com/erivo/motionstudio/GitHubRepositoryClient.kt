@@ -446,9 +446,16 @@ object GitHubRepositoryClient {
                 var poster: JSONObject? = null
                 for (j in 0 until assets.length()) {
                     val asset = assets.getJSONObject(j)
-                    when (asset.optString("name").lowercase()) {
-                        "documentary.mp4" -> video = asset
-                        "documentary-preview.jpg", "thumbnail.jpg", "poster.jpg" -> poster = asset
+                    val assetName = asset.optString("name").trim().lowercase()
+                    // The current render workflow publishes next-cut.mp4. Older builds used
+                    // documentary.mp4, so accept both and safely fall back to any MP4 asset.
+                    if (assetName == "next-cut.mp4" || assetName == "documentary.mp4") {
+                        video = asset
+                    } else if (assetName.endsWith(".mp4") && video == null) {
+                        video = asset
+                    }
+                    if (assetName in setOf("documentary-preview.jpg", "thumbnail.jpg", "poster.jpg")) {
+                        poster = asset
                     }
                 }
                 val videoAsset = video ?: continue
