@@ -153,7 +153,7 @@ if (MODE === "worker") {
     const makeConcatList = (files, name) => {
       const listPath = path.join(CHUNK_DIR, name);
       const escape = (file) => path.resolve(file).replace(/'/g, "'\\''");
-      fs.writeFileSync(listPath, files.map((file) => "file '" + escape(file) + "'").join("\\n") + "\\n");
+      fs.writeFileSync(listPath, files.map((file) => "file '" + escape(file) + "'").join("\n") + "\n");
       return listPath;
     };
     const videoList = makeConcatList(videoFiles, "video-concat.txt");
