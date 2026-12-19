@@ -5,6 +5,7 @@ on:
   push:
     branches:
       - fix/rewire-ui-streaming-integration
+      - main-tathya-ui-port
     paths:
       - 'android/**'
       - '*.gradle.kts'
