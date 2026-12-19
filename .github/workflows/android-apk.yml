@@ -89,6 +89,13 @@ jobs:
           fi
           keytool -list -keystore android/app/upload-key.jks -storepass "$NEXTCUT_SIGNING_PASSWORD" -alias nextcut-upload > /dev/null
           echo "Signing keystore and password verified."
+      - name: Print Firebase Android signing fingerprints
+        if: steps.signing.outputs.available == 'true'
+        env:
+          NEXTCUT_SIGNING_PASSWORD: ${{ secrets.NEXTCUT_SIGNING_PASSWORD }}
+        run: |
+          echo "Add these certificate fingerprints to Firebase Project Settings > Your apps > Android app:"
+          keytool -list -v -keystore android/app/upload-key.jks -storepass "$NEXTCUT_SIGNING_PASSWORD" -alias nextcut-upload | grep -E 'SHA1:|SHA256:'
       - name: Build signed release APK
         if: steps.signing.outputs.available == 'true'
         env:
