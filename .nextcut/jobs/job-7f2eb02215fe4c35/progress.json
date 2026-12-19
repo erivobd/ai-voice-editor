@@ -1,1 +1,1 @@
-{"percent":8,"phase":"Preparing","message":"ZIP verified. Five parallel frame runners are starting.","updatedAt":"2026-12-19T09:46:57.806Z","completedChunks":0,"totalChunks":5,"runners":[{"runner":1,"progress":0,"status":"queued"},{"runner":2,"progress":0,"status":"queued"},{"runner":3,"progress":0,"status":"queued"},{"runner":4,"progress":0,"status":"queued"},{"runner":5,"progress":0,"status":"queued"}]}
+{"percent":10,"phase":"Rendering","message":"৫টি Runner একসঙ্গে ফ্রেম রেন্ডার করছে (0% সম্পন্ন)","updatedAt":"2026-12-19T09:47:28.578Z","completedChunks":0,"totalChunks":5}
