@@ -989,14 +989,17 @@ private fun ProjectsPage(english: Boolean, dark: Boolean, zipName: String?, vali
             loadError = if (english) "Connect GitHub in Settings to view your render library." else "রেন্ডার লাইব্রেরি দেখতে Settings থেকে GitHub সংযুক্ত করো।"
             return@LaunchedEffect
         }
-        loading = true
-        loadError = null
-        try {
-            releases = GitHubRepositoryClient.fetchRenderReleases(token)
-        } catch (e: Exception) {
-            loadError = e.message?.take(220) ?: if (english) "Could not load releases." else "রিলিজ লোড করা যায়নি।"
-        } finally {
-            loading = false
+        while (true) {
+            loading = true
+            loadError = null
+            try {
+                releases = GitHubRepositoryClient.fetchRenderReleases(token)
+            } catch (e: Exception) {
+                loadError = e.message?.take(220) ?: if (english) "Could not load releases." else "রিলিজ লোড করা যায়নি।"
+            } finally {
+                loading = false
+            }
+            delay(60_000)
         }
     }
 
