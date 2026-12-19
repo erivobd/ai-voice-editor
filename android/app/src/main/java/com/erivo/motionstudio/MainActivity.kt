@@ -1329,6 +1329,7 @@ private fun RenderStatusPage(
             }
         }
     }
+    }
     if (showCancelConfirm) {
         AlertDialog(
             onDismissRequest = { showCancelConfirm = false },
@@ -1356,7 +1357,6 @@ private fun RenderStatusPage(
     }
 }
 
-}
 
 private fun saveRenderedVideoToGallery(context: Context, sourcePath: String): Boolean {
     val source = File(sourcePath)
