@@ -50,7 +50,7 @@ class SaveRenderedVideoWorker(
             setForeground(foregroundInfo("Downloading MP4 to Movies/Next Cut…", 0, false))
 
             val values = ContentValues().apply {
-                put(MediaStore.Video.Media.DISPLAY_NAME, "NextCut-${System.currentTimeMillis()}.mp4")
+                put(MediaStore.Video.Media.DISPLAY_NAME, Uri.parse(downloadUrl).lastPathSegment?.let { Uri.decode(it) }?.takeIf { it.endsWith(".mp4", true) } ?: "Rendered-video.mp4")
                 put(MediaStore.Video.Media.MIME_TYPE, "video/mp4")
                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
                     put(MediaStore.Video.Media.RELATIVE_PATH, "Movies/Next Cut")
