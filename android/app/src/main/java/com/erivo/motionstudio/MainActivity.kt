@@ -1298,11 +1298,29 @@ private fun RenderStatusPage(
                             modifier = Modifier.fillMaxWidth().padding(top = 7.dp).height(5.dp).clip(CircleShape),
                             color = NextCutPalette.Lime, trackColor = NextCutPalette.Border
                         )
-                        val runnerCount = runCatching { org.json.JSONArray(job.runnersJson).length() }.getOrDefault(0)
-                        if (runnerCount > 0) Text(
-                            if (english) "$runnerCount runner reports received · ${job.phase}" else "$runnerCountটি Runner-এর তথ্য পাওয়া গেছে · ${job.phase}",
-                            color = NextCutPalette.TextMuted, fontSize = 9.sp
-                        )
+                        val jobRunnerItems = runCatching {
+                            val array = org.json.JSONArray(job.runnersJson)
+                            (0 until array.length()).mapNotNull { index ->
+                                array.optJSONObject(index)?.let { runner ->
+                                    Triple(runner.optInt("runner", index + 1), runner.optInt("progress", 0).coerceIn(0, 100), runner.optString("status", "queued"))
+                                }
+                            }
+                        }.getOrDefault(emptyList())
+                        if (jobRunnerItems.isNotEmpty()) {
+                            Text(if (english) "RUNNER PROGRESS" else "রানার অগ্রগতি", color = NextCutPalette.TextMuted, fontSize = 9.sp, fontWeight = FontWeight.Bold)
+                            jobRunnerItems.forEach { (runnerNumber, runnerPercent, runnerState) ->
+                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                    Text("R$runnerNumber", color = NextCutPalette.TextSecondary, fontSize = 9.sp, modifier = Modifier.width(26.dp))
+                                    LinearProgressIndicator(
+                                        progress = { runnerPercent / 100f },
+                                        modifier = Modifier.weight(1f).height(4.dp).clip(CircleShape),
+                                        color = if (runnerState == "completed") NextCutPalette.Lime else ElectricBlue,
+                                        trackColor = NextCutPalette.Border
+                                    )
+                                    Text("$runnerPercent%", color = NextCutPalette.TextSecondary, fontSize = 9.sp, modifier = Modifier.width(34.dp), textAlign = androidx.compose.ui.text.style.TextAlign.End)
+                                }
+                            }
+                        }
                     }
                 }
             }
