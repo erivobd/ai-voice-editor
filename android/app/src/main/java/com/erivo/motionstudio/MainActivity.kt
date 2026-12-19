@@ -1279,6 +1279,17 @@ private fun RenderStatusPage(
     onCancelRender: () -> Unit
 ) {
     var showCancelConfirm by remember { mutableStateOf(false) }
+    val previewContext = androidx.compose.ui.platform.LocalContext.current
+    val previewPlayer = remember(previewUrl) {
+        previewUrl?.takeIf { it.isNotBlank() }?.let { url ->
+            ExoPlayer.Builder(previewContext).build().apply {
+                setMediaItem(MediaItem.fromUri(Uri.parse(url)))
+                prepare()
+                playWhenReady = false
+            }
+        }
+    }
+    DisposableEffect(previewPlayer) { onDispose { previewPlayer?.release() } }
     val safeProgress = progress.coerceIn(0, 100)
     val runnerItems = remember(runnerProgress) {
         runCatching {
@@ -1342,6 +1353,41 @@ private fun RenderStatusPage(
                         Spacer(Modifier.width(7.dp))
                         Text(if (english) "Cancel upload / render" else "আপলোড / রেন্ডার বাতিল করো", fontWeight = FontWeight.Bold)
                     }
+                }
+            }
+        }
+        if (workState == "SUCCEEDED" && !previewUrl.isNullOrBlank() && previewPlayer != null) item {
+            GlassPanel(Modifier.fillMaxWidth(), radius = 24) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Icon(Icons.Rounded.PlayCircle, null, tint = NextCutPalette.Lime, modifier = Modifier.size(24.dp))
+                    Spacer(Modifier.width(9.dp))
+                    Column(Modifier.weight(1f)) {
+                        Text(if (english) "VIDEO PREVIEW" else "ভিডিও প্রিভিউ", color = NextCutPalette.Lime, fontSize = 10.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.2.sp)
+                        Text(if (english) "Watch your rendered video here" else "এখানেই রেন্ডার করা ভিডিও দেখো", fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+                    }
+                }
+                Spacer(Modifier.height(12.dp))
+                AndroidView(
+                    factory = { viewContext ->
+                        PlayerView(viewContext).apply {
+                            player = previewPlayer
+                            useController = true
+                            controllerAutoShow = true
+                        }
+                    },
+                    update = { it.player = previewPlayer },
+                    modifier = Modifier.fillMaxWidth().height(210.dp).clip(RoundedCornerShape(16.dp))
+                )
+                Spacer(Modifier.height(12.dp))
+                Button(
+                    onClick = { onSaveRenderedFile(previewUrl) },
+                    modifier = Modifier.fillMaxWidth().height(49.dp),
+                    shape = RoundedCornerShape(15.dp),
+                    colors = ButtonDefaults.buttonColors(containerColor = NextCutPalette.Lime, contentColor = NextCutPalette.Background)
+                ) {
+                    Icon(Icons.Rounded.Download, null)
+                    Spacer(Modifier.width(8.dp))
+                    Text(if (english) "Download MP4" else "MP4 ডাউনলোড করো", fontWeight = FontWeight.Bold)
                 }
             }
         }
