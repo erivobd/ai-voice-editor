@@ -7,6 +7,7 @@ on:
       - fix/rewire-ui-streaming-integration
       - main-tathya-ui-port
       - main
+      - feature/email-password-auth
     paths:
       - 'android/**'
       - '*.gradle.kts'
