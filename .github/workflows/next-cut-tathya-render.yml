@@ -23,6 +23,7 @@ jobs:
       job_dir: ${{ steps.job.outputs.dir }}
       output_name: ${{ steps.job.outputs.output_name }}
       render_id: ${{ steps.job.outputs.render_id }}
+      owner_login: ${{ steps.job.outputs.owner_login }}
     steps:
       - uses: actions/checkout@v4
         with:
