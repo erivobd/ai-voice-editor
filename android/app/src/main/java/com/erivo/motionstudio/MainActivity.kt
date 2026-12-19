@@ -291,7 +291,11 @@ private fun NextCutApp(context: Context, onDownloadUpdate: (AppReleaseUpdate) ->
         if (uri != null) {
             try { context.contentResolver.takePersistableUriPermission(uri, android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION) } catch (_: Exception) {}
             zipUri = uri
-            zipName = uri.lastPathSegment?.substringAfterLast('/') ?: "Project.zip"
+            zipName = context.contentResolver.query(
+                uri, arrayOf(android.provider.OpenableColumns.DISPLAY_NAME), null, null, null
+            )?.use { cursor ->
+                if (cursor.moveToFirst()) cursor.getString(0) else null
+            }?.takeIf { it.isNotBlank() } ?: uri.lastPathSegment?.substringAfterLast('/') ?: "Project.zip"
             validation = null
         }
     }
