@@ -401,7 +401,11 @@ private fun NextCutApp(context: Context, onDownloadUpdate: (AppReleaseUpdate) ->
                             renderPhase, uploadProgress, uploadedBytes, uploadTotalBytes, runnerProgress,
                             onSaveRenderedFile = { path ->
                                 val request = OneTimeWorkRequestBuilder<SaveRenderedVideoWorker>()
-                                    .setInputData(workDataOf(SaveRenderedVideoWorker.KEY_DOWNLOAD_URL to path))
+                                    .setConstraints(
+                                Constraints.Builder().setRequiredNetworkType(NetworkType.CONNECTED).build()
+                            )
+                            .setBackoffCriteria(BackoffPolicy.EXPONENTIAL, 30, java.util.concurrent.TimeUnit.SECONDS)
+                            .setInputData(workDataOf(SaveRenderedVideoWorker.KEY_DOWNLOAD_URL to path))
                                     .addTag("nextcut-mp4-download")
                                     .build()
                                 WorkManager.getInstance(context).enqueueUniqueWork(
@@ -1166,6 +1170,10 @@ private fun ProjectsPage(english: Boolean, dark: Boolean, zipName: String?, vali
                     }
                     Button(onClick = {
                         val request = OneTimeWorkRequestBuilder<SaveRenderedVideoWorker>()
+                            .setConstraints(
+                                Constraints.Builder().setRequiredNetworkType(NetworkType.CONNECTED).build()
+                            )
+                            .setBackoffCriteria(BackoffPolicy.EXPONENTIAL, 30, java.util.concurrent.TimeUnit.SECONDS)
                             .setInputData(workDataOf(SaveRenderedVideoWorker.KEY_DOWNLOAD_URL to release.videoUrl))
                             .addTag("nextcut-mp4-download").build()
                         WorkManager.getInstance(context).enqueue(request)
@@ -1307,7 +1315,11 @@ private fun RenderStatusPage(
                             }
                             TextButton(onClick = {
                                 val request = OneTimeWorkRequestBuilder<SaveRenderedVideoWorker>()
-                                    .setInputData(workDataOf(SaveRenderedVideoWorker.KEY_DOWNLOAD_URL to release.videoUrl))
+                                    .setConstraints(
+                                Constraints.Builder().setRequiredNetworkType(NetworkType.CONNECTED).build()
+                            )
+                            .setBackoffCriteria(BackoffPolicy.EXPONENTIAL, 30, java.util.concurrent.TimeUnit.SECONDS)
+                            .setInputData(workDataOf(SaveRenderedVideoWorker.KEY_DOWNLOAD_URL to release.videoUrl))
                                     .addTag("nextcut-mp4-download").build()
                                 WorkManager.getInstance(context).enqueue(request)
                             }) {
@@ -1496,6 +1508,10 @@ private fun RenderStatusPage(
                     }
                     Button(onClick = {
                         val request = OneTimeWorkRequestBuilder<SaveRenderedVideoWorker>()
+                            .setConstraints(
+                                Constraints.Builder().setRequiredNetworkType(NetworkType.CONNECTED).build()
+                            )
+                            .setBackoffCriteria(BackoffPolicy.EXPONENTIAL, 30, java.util.concurrent.TimeUnit.SECONDS)
                             .setInputData(workDataOf(SaveRenderedVideoWorker.KEY_DOWNLOAD_URL to release.videoUrl))
                             .addTag("nextcut-mp4-download").build()
                         WorkManager.getInstance(context).enqueue(request)
