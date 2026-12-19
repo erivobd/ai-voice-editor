@@ -977,6 +977,9 @@ private fun ProjectsPage(english: Boolean, dark: Boolean, zipName: String?, vali
     var loadError by remember { mutableStateOf<String?>(null) }
     var refreshKey by remember { mutableIntStateOf(0) }
     var selectedRelease by remember { mutableStateOf<NextCutProjectRelease?>(null) }
+    var deleteTarget by remember { mutableStateOf<NextCutProjectRelease?>(null) }
+    var deletingTag by remember { mutableStateOf<String?>(null) }
+    val scope = rememberCoroutineScope()
     var searchQuery by remember { mutableStateOf("") }
     val context = androidx.compose.ui.platform.LocalContext.current
     val filteredReleases = remember(releases, searchQuery) {
@@ -1139,7 +1142,19 @@ private fun ProjectsPage(english: Boolean, dark: Boolean, zipName: String?, vali
                             color = NextCutPalette.TextSecondary, fontSize = 11.sp
                         )
                     }
-                    Icon(Icons.Rounded.PlayCircle, null, tint = NextCutPalette.Lime, modifier = Modifier.size(30.dp))
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        IconButton(
+                            onClick = { deleteTarget = release },
+                            enabled = deletingTag != release.tag
+                        ) {
+                            if (deletingTag == release.tag) {
+                                CircularProgressIndicator(Modifier.size(19.dp), color = Color(0xFFFF7B82), strokeWidth = 2.dp)
+                            } else {
+                                Icon(Icons.Rounded.DeleteOutline, contentDescription = if (english) "Delete video" else "ভিডিও ডিলিট", tint = Color(0xFFFF7B82))
+                            }
+                        }
+                        Icon(Icons.Rounded.PlayCircle, null, tint = NextCutPalette.Lime, modifier = Modifier.size(30.dp))
+                    }
                 }
             }
         }
@@ -1202,6 +1217,55 @@ private fun ProjectsPage(english: Boolean, dark: Boolean, zipName: String?, vali
             containerColor = NextCutPalette.Surface,
             titleContentColor = NextCutPalette.TextPrimary,
             textContentColor = NextCutPalette.TextSecondary
+        )
+    }
+
+    deleteTarget?.let { release ->
+        AlertDialog(
+            onDismissRequest = { if (deletingTag == null) deleteTarget = null },
+            icon = { Icon(Icons.Rounded.DeleteForever, null, tint = Color(0xFFFF7B82)) },
+            title = { Text(if (english) "Delete this video?" else "ভিডিওটি ডিলিট করবে?") },
+            text = {
+                Text(
+                    if (english) "“${release.title}” will be permanently removed from GitHub Releases, including its MP4 file. This cannot be undone."
+                    else "“${release.title}” GitHub Releases থেকে MP4 ফাইলসহ স্থায়ীভাবে মুছে যাবে। এটি আর ফিরিয়ে আনা যাবে না।"
+                )
+            },
+            confirmButton = {
+                TextButton(
+                    enabled = deletingTag == null,
+                    onClick = {
+                        val accessToken = token
+                        if (accessToken.isNullOrBlank()) {
+                            Toast.makeText(context, if (english) "Reconnect GitHub first." else "আগে GitHub আবার সংযুক্ত করো।", Toast.LENGTH_LONG).show()
+                            deleteTarget = null
+                        } else {
+                            deletingTag = release.tag
+                            scope.launch {
+                                try {
+                                    GitHubRepositoryClient.deleteRenderRelease(accessToken, release)
+                                    releases = releases.filterNot { it.tag == release.tag }
+                                    selectedRelease = null
+                                    Toast.makeText(context, if (english) "Video permanently deleted." else "ভিডিও স্থায়ীভাবে ডিলিট হয়েছে।", Toast.LENGTH_LONG).show()
+                                    deleteTarget = null
+                                } catch (error: Exception) {
+                                    Toast.makeText(context, (if (english) "Delete failed: " else "ডিলিট করা যায়নি: ") + (error.message ?: "Unknown error"), Toast.LENGTH_LONG).show()
+                                } finally {
+                                    deletingTag = null
+                                }
+                            }
+                        }
+                    }
+                ) {
+                    if (deletingTag != null) CircularProgressIndicator(Modifier.size(16.dp), strokeWidth = 2.dp)
+                    else Text(if (english) "Delete permanently" else "স্থায়ীভাবে ডিলিট", color = Color(0xFFFF7B82))
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { if (deletingTag == null) deleteTarget = null }, enabled = deletingTag == null) {
+                    Text(if (english) "Cancel" else "বাতিল")
+                }
+            }
         )
     }
 }
