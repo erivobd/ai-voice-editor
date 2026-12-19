@@ -1,6 +1,6 @@
 name: Build Next Cut Android APK
 
-# APK releases are built only from the approved black-and-lime UI branch, never temporary render-source branches.
+# APK releases are built only from the approved UI branch or the verified architecture-port branch.
 # Maven Central mirror configured in settings.gradle.kts to avoid transient 429 rate limits.
 
 on:
@@ -9,6 +9,7 @@ on:
     # Never build/publish an APK from temporary render-source branches.
     branches:
       - fix/rewire-ui-streaming-integration
+      - tathya-studio-architecture-port
     paths:
       - 'android/**'
       - '*.gradle.kts'
@@ -24,7 +25,7 @@ concurrency:
 
 jobs:
   build:
-    if: github.ref == 'refs/heads/fix/rewire-ui-streaming-integration'
+    if: github.ref == 'refs/heads/fix/rewire-ui-streaming-integration' || github.ref == 'refs/heads/tathya-studio-architecture-port'
     runs-on: ubuntu-latest
     steps:
       - name: Checkout

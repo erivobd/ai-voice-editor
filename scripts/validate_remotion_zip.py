@@ -60,8 +60,10 @@ def main():
     except Exception as exc:
         fail(f"Invalid project JSON: {exc}")
     deps = {**package.get("dependencies", {}), **package.get("devDependencies", {})}
-    if "remotion" not in deps or "@remotion/cli" not in deps:
-        fail("package.json must include remotion and @remotion/cli dependencies.")
+    required = ("remotion", "@remotion/cli", "@remotion/bundler", "@remotion/renderer")
+    missing = [name for name in required if name not in deps]
+    if missing:
+        fail("package.json must include Remotion CLI, bundler, and renderer dependencies. Missing: " + ", ".join(missing))
     entry = contract.get("entryPoint")
     comp = contract.get("compositionId")
     if not isinstance(entry, str) or not isinstance(comp, str) or not entry or not comp:
