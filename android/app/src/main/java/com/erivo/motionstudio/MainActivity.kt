@@ -60,7 +60,11 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.media3.common.MediaItem
+import androidx.media3.common.MimeTypes
+import androidx.media3.datasource.DefaultHttpDataSource
 import androidx.media3.exoplayer.ExoPlayer
+import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
+import androidx.media3.ui.AspectRatioFrameLayout
 import androidx.media3.ui.PlayerView
 import coil.compose.AsyncImage
 import androidx.compose.ui.layout.ContentScale
@@ -1387,11 +1391,26 @@ private fun RenderStatusPage(
 
     val previewPlayer = remember(resolvedPreviewUrl) {
         resolvedPreviewUrl?.takeIf { it.isNotBlank() }?.let { url ->
-            ExoPlayer.Builder(previewContext).build().apply {
-                setMediaItem(MediaItem.fromUri(Uri.parse(url)))
-                prepare()
-                playWhenReady = false
-            }
+            val httpFactory = DefaultHttpDataSource.Factory()
+                .setAllowCrossProtocolRedirects(true)
+                .setDefaultRequestProperties(
+                    mapOf(
+                        "User-Agent" to "NextCut-Android",
+                        "Accept" to "video/mp4,application/octet-stream,*/*"
+                    )
+                )
+            ExoPlayer.Builder(previewContext)
+                .setMediaSourceFactory(DefaultMediaSourceFactory(httpFactory))
+                .build().apply {
+                    setMediaItem(
+                        MediaItem.Builder()
+                            .setUri(Uri.parse(url))
+                            .setMimeType(MimeTypes.VIDEO_MP4)
+                            .build()
+                    )
+                    prepare()
+                    playWhenReady = true
+                }
         }
     }
     DisposableEffect(previewPlayer) { onDispose { previewPlayer?.release() } }
@@ -1479,6 +1498,9 @@ private fun RenderStatusPage(
                                 player = previewPlayer
                                 useController = true
                                 controllerAutoShow = true
+                                setShowBuffering(PlayerView.SHOW_BUFFERING_ALWAYS)
+                                setKeepContentOnPlayerReset(true)
+                                resizeMode = AspectRatioFrameLayout.RESIZE_MODE_FIT
                             }
                         },
                         update = { it.player = previewPlayer },
