@@ -1328,31 +1328,33 @@ private fun RenderStatusPage(
                 }
             }
         }
-    }
-    if (showCancelConfirm) {
-        AlertDialog(
-            onDismissRequest = { showCancelConfirm = false },
-            title = { Text(if (english) "Cancel this render?" else "রেন্ডার বাতিল করবে?") },
-            text = {
-                Text(
-                    if (english) "The ZIP upload will stop and Next Cut will also request GitHub to cancel the matching cloud render job." else "ZIP আপলোড বন্ধ হবে এবং GitHub-এর সংশ্লিষ্ট Cloud Render Job-টিও বাতিল করার অনুরোধ পাঠানো হবে।",
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-            },
-            confirmButton = {
-                TextButton(onClick = {
-                    showCancelConfirm = false
-                    onCancelRender()
-                }) {
-                    Text(if (english) "Yes, cancel" else "হ্যাঁ, বাতিল করো", color = Color(0xFFFF7D8B))
+        item {
+        if (showCancelConfirm) {
+            AlertDialog(
+                onDismissRequest = { showCancelConfirm = false },
+                title = { Text(if (english) "Cancel this render?" else "রেন্ডার বাতিল করবে?") },
+                text = {
+                    Text(
+                        if (english) "The ZIP upload will stop and Next Cut will also request GitHub to cancel the matching cloud render job." else "ZIP আপলোড বন্ধ হবে এবং GitHub-এর সংশ্লিষ্ট Cloud Render Job-টিও বাতিল করার অনুরোধ পাঠানো হবে।",
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                },
+                confirmButton = {
+                    TextButton(onClick = {
+                        showCancelConfirm = false
+                        onCancelRender()
+                    }) {
+                        Text(if (english) "Yes, cancel" else "হ্যাঁ, বাতিল করো", color = Color(0xFFFF7D8B))
+                    }
+                },
+                dismissButton = {
+                    TextButton(onClick = { showCancelConfirm = false }) {
+                        Text(if (english) "Keep running" else "চালু থাক")
+                    }
                 }
-            },
-            dismissButton = {
-                TextButton(onClick = { showCancelConfirm = false }) {
-                    Text(if (english) "Keep running" else "চালু থাক")
-                }
-            }
-        )
+            )
+        }
+        }
     }
 }
 
