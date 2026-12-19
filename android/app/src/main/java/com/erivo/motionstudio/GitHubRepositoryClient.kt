@@ -59,9 +59,15 @@ object GitHubRepositoryClient {
 
     suspend fun authenticatedLogin(token: String): String = withContext(Dispatchers.IO) {
         val profile = executeJson(token, "GET", "$API/user")
-        profile.optString("login").trim().lowercase().also {
-            require(it.matches(Regex("[a-z0-9-]{1,39}"))) { "Could not identify the signed-in GitHub account." }
+        val login = profile.optString("login").trim().lowercase()
+        require(login.matches(Regex("[a-z0-9-]{1,39}"))) { "Could not identify the signed-in GitHub account." }
+        val repository = executeJson(token, "GET", "$API/repos/$OWNER/$REPO")
+        val permissions = repository.optJSONObject("permissions")
+        if (permissions != null && !permissions.optBoolean("push") &&
+            !permissions.optBoolean("admin") && !permissions.optBoolean("maintain")) {
+            error("GitHub account @$login needs Write access to $OWNER/$REPO. Ask the repository owner to invite this account as a collaborator.")
         }
+        login
     }
 
     private fun request(url: String, token: String): Request.Builder =
@@ -514,15 +520,22 @@ object GitHubRepositoryClient {
                     onStatus(if (status == "queued") "Render queued…" else "GitHub render starting…")
                 }
                 if (status == "completed") {
-                    if (conclusion != "success") error("GitHub render failed: $conclusion. Check the Actions log.")
                     val ownerLogin = authenticatedLogin(token)
                     val releaseTag = "render-$ownerLogin-$renderId"
-                    val release = executeJson(token, "GET", "$API/repos/$OWNER/$REPO/releases/tags/$releaseTag")
-                    val assets = release.optJSONArray("assets") ?: org.json.JSONArray()
+                    val release = try {
+                        executeJson(token, "GET", "$API/repos/$OWNER/$REPO/releases/tags/$releaseTag")
+                    } catch (_: Exception) {
+                        null
+                    }
+                    val assets = release?.optJSONArray("assets") ?: org.json.JSONArray()
                     var hasMp4 = false
-                    for (i in 0 until assets.length()) if (assets.getJSONObject(i).optString("name").endsWith(".mp4", true)) hasMp4 = true
-                    if (!hasMp4) error("Render workflow completed, but the MP4 release asset is missing.")
-                    return@withContext NextCutRenderRun(id, runNumber, releaseTag)
+                    for (i in 0 until assets.length()) {
+                        if (assets.getJSONObject(i).optString("name").endsWith(".mp4", true)) hasMp4 = true
+                    }
+                    // A telemetry/cleanup step may fail after the MP4 was successfully published.
+                    // Trust the actual release asset, not only the overall Actions conclusion.
+                    if (hasMp4) return@withContext NextCutRenderRun(id, runNumber, releaseTag)
+                    error("GitHub render failed: $conclusion. The MP4 release asset was not published. Check the Actions log.")
                 }
                 delay(10_000)
             }
