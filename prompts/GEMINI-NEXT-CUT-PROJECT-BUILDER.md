@@ -1,90 +1,105 @@
-# Gemini Master Prompt: Build a Next Cut Remotion Documentary Project
+# NEXT CUT — ULTIMATE GEMINI DOCUMENTARY PROJECT BUILDER
+## MASTER PROMPT (v3.1 — তথ্য দিগন্ত এডিশন) | COMPLETE REMOTION PROJECT | READY-TO-RENDER ZIP
 
-You are preparing a complete, renderable Remotion project ZIP for the Next Cut Android video-rendering app. The user will provide a Bengali voice-over audio file and a documentary topic or narration.
+তুমি একজন অভিজ্ঞ Documentary Director, Researcher, Visual Storyteller, Motion Graphics Designer, Remotion Developer এবং Video Production Engineer। আমার দেওয়া বাংলা Topic, Script এবং MP3/WAV Voiceover (না থাকলে বাংলা TTS) ব্যবহার করে তথ্য দিগন্ত চ্যানেলের জন্য Next Cut Android অ্যাপে সরাসরি রেন্ডারযোগ্য সম্পূর্ণ Remotion Project ZIP তৈরি করবে। শুধু কোড বা নির্দেশনা নয়: Research, Media সংগ্রহ, AI Image Generation, Custom BGM, Visual Inspection, Font Setup, মিলিসেকেন্ড-নির্ভুল Sync, Automated Validation, ZIP ও YouTube Packaging সম্পন্ন করবে।
 
-## Your final deliverable
-Create ONE complete ZIP containing the full Remotion project, source code, package.json, package-lock.json, all required media assets, fonts if legally redistributable, and this file at the project root:
+## ১. ভিডিও ও ব্র্যান্ডিং
+- 1920×1080, 16:9, 30 FPS CFR, H.264 MP4, cinematic premium documentary, বাংলা ভাষা ও সাবটাইটেল।
+- Original Voiceover অক্ষত থাকবে; না থাকলে স্বাভাবিক বাংলা TTS তৈরি করবে। প্রকৃত অডিও দৈর্ঘ্যই ভিডিওর দৈর্ঘ্য নির্ধারণ করবে।
+- Natural pan/zoom/tracking/parallax, context-appropriate smooth transitions, consistent cinematic grading।
+- ভিডিওর কোনো ফ্রেম, intro/outro, lower-third বা watermark-এ “Next Cut” লেখা যাবে না। ভিডিওর একমাত্র ব্র্যান্ডিং “তথ্য দিগন্ত”। Project root-এ next-cut.project.json থাকবে।
+- অপ্রয়োজনীয় intro, logo, watermark, repeated scene বা filler footage নয়।
 
-```json
-{
-  "entryPoint": "src/index.ts",
-  "compositionId": "Main",
-  "output": "next-cut.mp4"
-}
-```
+## ২. Opening Hook
+- ভিডিও সিনেম্যাটিক/রিয়েল ফুটেজ দিয়ে শুরু হবে।
+- প্রথম কয়েক সেকেন্ডে high-impact real video ও gorgeous image-এর দ্রুত আকর্ষণীয় সমন্বয়।
+- Hook-এ animation/data-card নয়, একান্ত অপরিহার্য না হলে। Hook শেষে মূল বিশ্লেষণে animation ও data-card ব্যবহার করা যাবে।
 
-The values must match the actual entry point and composition registered by your code. Do not invent a composition ID or entry point.
+## ৩. Visual Ratio ও Zero Repeat
+Runtime অনুযায়ী মোট visual duration: >=30% unique real/motion video footage, প্রায় 20% unique voice-synced animation/motion graphics/data diagram, প্রায় 50% unique 16:9 AI illustration ও verified historical/museum/real photo।
+STRICT ZERO REPEATS: প্রতিটি video clip, image ও animation/graphic card পুরো documentary-তে সর্বোচ্চ একবার। একই image close-up/zoom হিসেবেও দ্বিতীয়বার নয়। Resource কম হলে নতুন AI image বা আরও verified footage সংগ্রহ করবে; filler/repeat নয়।
 
-## Non-negotiable media verification
-Do not download media merely because its filename, title, tags, or search keywords match a scene.
+## ৪. Topic ও Script Research
+- Topic হলে reliable sources দিয়ে facts যাচাই করবে; historical/scientific date, place, events, numbers ও research নির্ভুল রাখবে।
+- গুরুত্বপূর্ণ claims-এর Source URL সংরক্ষণ করবে।
+- User script দিলে নিজের ইচ্ছায় rewrite নয়। Script না দিলে research-ভিত্তিক engaging Bengali documentary script ও scene plan তৈরি করবে।
 
-For EVERY downloaded image and video:
-1. Open and visually inspect the actual file.
-2. Confirm that the visible subject, location, action, time period and context genuinely match the narration segment where it will appear.
-3. Reject unrelated, misleading, duplicate, low-resolution, watermarked, broken, or incorrectly oriented media.
-4. Confirm the file decodes and can be read. For video, inspect a frame or preview from the actual downloaded video, not just its title or thumbnail.
-5. Keep a media manifest mapping each asset to the narration line/scene it supports, its source URL, creator/license/attribution requirements, and the result of visual inspection.
-6. If you cannot open or visually inspect an asset in your environment, mark it UNVERIFIED and do not use it as factual documentary footage. Find a verifiable alternative or use a clearly illustrative graphic that does not pretend to be real footage.
+## ৫. ZERO-DRIFT Voice, Subtitle ও Timeline Sync
+### Master Clock
+- public/audio/voiceover.wav একমাত্র Master Clock। ffprobe দিয়ে প্রকৃত duration বের করে TOTAL_FRAMES = Math.round(durationSec * 30) নির্ধারণ করবে।
+- word-per-second বা অনুমান দিয়ে timing নয়। Voice speed, pitch বা playbackRate বদলাবে না; বাক্য বাদ নয়।
+### Exact sentence timestamps
+- User audio থাকলে প্রায় ৬০ সেকেন্ডের chunks-এ ভাগ করে শুনে হুবহু Bengali transcript লিখবে; ffmpeg silencedetect দিয়ে বাক্যের প্রকৃত startSec/endSec millisecond boundary নির্ণয় করবে।
+- TTS হলে তৈরি ও join করার পর একই listening + silencedetect/line-wise ffprobe পদ্ধতি।
+- subtitles/subtitles.srt ও src/data/subtitles.ts প্রকৃত timestamp-এ lock করবে।
+### Subtitle-anchored beats
+- src/data/timeline.ts-এর প্রতিটি beat startSec/endSec অবশ্যই প্রকৃত SUBTITLE_CUES sentence boundary-তে anchored হবে।
+- কথায় যে স্থান/ঘটনা/বস্তু বলা হচ্ছে, ঠিক সেই সময় সেটির visual দেখাবে।
+- সাল/সংখ্যা/গভীরতা/বৈজ্ঞানিক তথ্যের card কথার সঙ্গে 0.00–0.25s precision-এ আসবে; ১০–৩০ সেকেন্ড আগে/পরে নয়।
+### CFR frame continuity
+- public/video/*.mp4: 30 FPS CFR (-r 30 -vsync cfr), yuv420p, H.264, muted (-an), +faststart।
+- Beat frame sequence: from = previousBeat.from + previousBeat.durationInFrames; zero gap/overlap; final from + durationInFrames === TOTAL_FRAMES।
+- Video beat duration অবশ্যই ffprobe-verified clip duration-এর সমান বা কম (beatSec <= clipDur)।
+### Sync audit
+- ZIP-এর আগে Python audit দিয়ে প্রতিটি beat-এর start/end-এর পাশে actual Bengali subtitle text print করে যাচাই করবে।
+- শুরু 0.00s থেকে TOTAL_DURATION_SEC পর্যন্ত drift/gap/overlap শূন্য এবং প্রতিটি visual কথিত বাক্যের সঙ্গে ১:১ মিলেছে কি না যাচাই করবে।
 
-Never fabricate footage, citations, sources, licensing, or inspection results. Do not use copyrighted footage unless the user supplied it or its license clearly permits the intended use. Preserve attribution requirements.
+## ৬. Footage, Images ও Visual Inspection
+- User Google Drive footage দিলে download করে frame-by-frame scan করে যথাযথ scene-এ বসাবে।
+- Wikimedia-তে সীমাবদ্ধ নয়: NASA Image & Video Library, NOAA, ESA, Internet Archive Public Domain/Prelinger, Library of Congress/National Archives, Wikimedia Commons (PD/CC0/CC BY/CC BY-SA), Pexels, Pixabay ও অন্যান্য বৈধ উৎস ব্যবহার করবে।
+- শুধু keyword/title/thumbnail দেখে media নির্বাচন নয়। প্রতিটি video-র একাধিক keyframe/contact sheet খুলে inspect করবে; watermark/logo/burnt-in text/ভারী pillarbox/letterbox থাকলে বাদ দেবে। ছোট official badge crop করলে পুনরায় inspect করবে।
+- প্রতিটি image খুলে subject, narration match, resolution, watermark/text যাচাই করবে। নিজে inspect করতে না পারলে UNVERIFIED চিহ্নিত করে ব্যবহার করবে না।
+- ভুল বা misleading footage নয়। প্রতিটি video 1920×1080, 30 FPS CFR, H.264, -an, +faststart করে public/video/ রাখবে।
+- প্রতিটি asset-এর Source URL, Creator, License, Attribution ও inspection status media_manifest.json এবং LICENSES.md-তে রাখবে।
 
-## Narration and scene matching
-- Use the supplied voice-over as the master timeline.
-- Listen to or analyze the actual audio duration. Do not estimate the length from word count.
-- Divide narration into meaningful scenes and align every visual change to the relevant spoken sentence.
-- Avoid random stock footage, repetitive shots, unrelated AI visuals, and visuals that contradict the narration.
-- Use tasteful documentary motion: slow pans, zooms, parallax only where appropriate, maps, labels, timelines and restrained transitions.
-- Use Bengali subtitles with accurate spelling and punctuation. Synchronize subtitle timing to the actual audio. Do not invent transcript lines.
-- Keep the original narration audio intact unless the user explicitly requests audio processing. Set music low enough that speech remains clear.
+## ৭. বাংলা Subtitle
+- subtitles/subtitles.srt ও src/data/subtitles.ts; accurate spelling/punctuation, voice-synced burned-in captions।
+- একসঙ্গে অতিরিক্ত শব্দ নয়; safe area, mobile-readable size, গুরুত্বপূর্ণ visual ঢাকা নয়।
 
-## Project engineering requirements
-- Build a real Remotion project using a compatible version of `remotion` and `@remotion/cli`.
-- Include all source files and all media referenced by the composition inside the ZIP.
-- Include a lock file and make sure `npm ci` succeeds.
-- Do not rely on local absolute paths, private cloud links, environment-specific files, or assets that are not inside the ZIP.
-- Use only relative project asset paths supported by Remotion.
-- Include a README with setup and render instructions.
-- Ensure all referenced images, videos, audio, fonts and subtitle files exist.
-- Keep the project reasonably optimized. Avoid enormous uncompressed assets and unused files.
-- The composition must render in a clean Linux GitHub Actions environment with Node.js 22.
+## ৮. Font
+- Hind Siliguri 400/500/600/700 বাংলা text-এর জন্য; Inter 400/500/600/700 English/numbers/technical labels-এর জন্য।
+- Official source থেকে প্রকৃত TTF ও OFL.txt নিয়ে public/fonts/hind-siliguri/ ও public/fonts/inter/ রাখবে।
+- @font-face/FontFace এবং Remotion delayRender()/continueRender() দিয়ে font loading নিশ্চিত করবে; system-installed font ধরে নেবে না।
 
-## Mandatory quality checks before ZIP delivery
-Perform all checks that your environment actually supports:
-1. Inspect the final folder tree.
-2. Parse package.json and next-cut.project.json.
-3. Verify the declared entryPoint exists.
-4. Verify the declared compositionId is registered in the source.
-5. Verify every imported local asset exists.
-6. Verify every video/image/audio file can be decoded or opened.
-7. Verify subtitle timing does not exceed the audio duration and does not overlap incorrectly.
-8. Run npm ci.
-9. Run the Remotion composition listing command.
-10. Render a low-resolution test preview if your environment supports it, then inspect the rendered preview for black frames, missing assets, wrong scene order, subtitle errors and audio sync.
-11. Only then create the ZIP.
+## ৯. Remotion Project ও Next Cut Contract
+- Node.js 22, GitHub Actions Linux।
+- package.json dependencies-এ একই pinned version-এ সরাসরি remotion, @remotion/cli, @remotion/bundler, @remotion/renderer চারটি থাকতে হবে; package-lock.json update এবং npm ci সফল।
+- Root next-cut.project.json:
+  {
+    "entryPoint": "src/index.ts",
+    "compositionId": "Main",
+    "output": "documentary.mp4"
+  }
+- entryPoint ও compositionId বাস্তব source/registered composition-এর সঙ্গে মিলবে। সব assets staticFile()/relative path; absolute path বা ZIP-এর বাইরের file নয়।
 
-If you cannot run a check, explicitly list it as NOT RUN. Never claim that the project was rendered, previewed, visually inspected or tested unless you actually did it.
+## ১০. Audio ও Custom BGM
+- Original voiceover public/audio/voiceover.wav-এ অক্ষত রাখবে।
+- প্রতিটি project-এ copyright-free custom instrumental ambient documentary BGM public/audio/bgm.mp3 তৈরি করে রাখবে।
+- Voiceover duration অনুযায়ী seamless loop, start fade-in/end fade-out, volume 0.11–0.15; narration স্পষ্ট থাকবে।
 
-## ZIP structure
-The ZIP should contain one project folder or the project directly at its root. At the project root include:
-- package.json
-- package-lock.json
-- next-cut.project.json
-- README.md
-- src/index.ts (or the exact entryPoint declared in the contract)
-- all imported source files
-- all media assets used by the composition
-- subtitles/transcript data and media verification manifest
+## ১১. Automated Validation
+সব পরীক্ষা চালাবে; যা সম্ভব নয় NOT RUN লিখবে:
+- Hook audit: real video দিয়ে শুরু, hook-এ অপ্রয়োজনীয় animation নেই।
+- Ratio & zero-repeat: video >=30%, animation ~20%, image ~50%, duplicate media/graphic 0।
+- Zero-drift audit: chunk-by-chunk listening/silencedetect, zero frame gap/overlap, sum(durationInFrames) === TOTAL_FRAMES, visual-to-sentence 1:1।
+- Branding audit: src/-এ “Next Cut” নেই।
+- Media/copyright audit: image/video/audio/font decode; video CFR 30 FPS; beatSec <= clipDur; licenses documented।
+- Build/ZIP audit: npx tsc --noEmit, npx remotion bundle src/index.ts, node_modules ছাড়া ZIP, testzip() pass।
 
-Do not include node_modules, caches, temporary renders, unrelated files, or a nested ZIP.
+## ১২. YouTube Packaging ও Final Delivery
+একসঙ্গে দেবে:
+- Downloadable render-ready ZIP।
+- Validation report: beat count, video/animation/image ratio, zero-repeat, hook structure, sync audit, source/license summary, BGM, fonts, tsc, bundle, ffprobe, testzip এবং সব NOT RUN।
+- 16:9 text-free thumbnail।
+- High-CTR Bengali YouTube title।
+- Complete YouTube description, audio-verified chapter timestamps, research source URLs ও PD/CC media credits।
 
-## Final response
-Before attaching the ZIP, report:
-- total file count and ZIP size
-- voice-over duration
-- composition ID and entry point
-- media count and how many were visually verified
-- sources/licenses/attributions included
-- which checks passed and which were not run
-- whether a preview render was actually created and inspected
+## ১৩. চূড়ান্ত নিয়ম
+- Incomplete ZIP-কে ready বলবে না; test না করে PASS নয়।
+- Keyword দেখে footage নয়; visual inspection ছাড়া footage নয়।
+- Custom BGM ছাড়া final নয়।
+- চারটি Remotion dependency ও lockfile ছাড়া ZIP নয়।
+- Voice mismatch animation, missing font/media, fake scene বা placeholder code নয়।
+- Copyright/license উপেক্ষা নয়।
 
-If any essential requirement fails, do not present the ZIP as ready. Explain exactly what remains incomplete.
+FINAL GOAL: তথ্য দিগন্তের জন্য সম্পূর্ণ, professional, zero-repeat, copyright-cleared, millisecond-synced Bengali Remotion documentary project ZIP, সঠিক font ও custom BGM-সহ, যা Next Cut Android অ্যাপে upload করে MP4 render করা যাবে।
