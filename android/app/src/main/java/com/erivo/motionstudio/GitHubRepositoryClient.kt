@@ -385,6 +385,8 @@ object GitHubRepositoryClient {
     }
 
     suspend fun fetchRenderReleases(token: String): List<NextCutProjectRelease> = withContext(Dispatchers.IO) {
+        val ownerLogin = authenticatedLogin(token)
+        val ownedPrefix = "render-$ownerLogin-"
         val results = mutableListOf<NextCutProjectRelease>()
         for (page in 1..20) {
             val url = "$API/repos/$OWNER/$REPO/releases?per_page=100&page=$page"
@@ -401,8 +403,6 @@ object GitHubRepositoryClient {
                 val release = pageItems.getJSONObject(i)
                 if (release.optBoolean("draft", false)) continue
                 val tag = release.optString("tag_name")
-                val ownerLogin = authenticatedLogin(token)
-                val ownedPrefix = "render-$ownerLogin-"
                 val isLegacyOwnerRelease = ownerLogin == "erivobd" && tag.matches(Regex("render-[0-9]+"))
                 if (!tag.startsWith(ownedPrefix) && !isLegacyOwnerRelease) continue
                 val assets = release.optJSONArray("assets") ?: continue
