@@ -1,12 +1,9 @@
 import path from "node:path";
 import fs from "node:fs";
+import { spawnSync } from "node:child_process";
 const { bundle } = await import("@remotion/bundler");
 const renderer = await import("@remotion/renderer");
 const { selectComposition, renderMedia, combineChunks } = renderer;
-if (typeof combineChunks !== "function") {
-  throw new Error("Five-runner rendering needs @remotion/renderer v4.0.279 or newer (combineChunks() is unavailable). Update the Remotion dependencies in the submitted project ZIP.");
-}
-
 const MODE = process.argv[2] || "worker";
 const ROOT = process.env.PROJECT_ROOT;
 const ENTRY = process.env.ENTRY;
@@ -137,16 +134,43 @@ if (MODE === "worker") {
   }
   const outputLocation = path.resolve(process.env.GITHUB_WORKSPACE, OUT);
   console.log("Combining " + count + " ordered chunks into " + outputLocation);
-  await combineChunks({
-    videoFiles, audioFiles, outputLocation,
-    codec: "h264",
-    audioCodec: useAac ? "aac" : null,
-    fps: composition.fps,
-    framesPerChunk,
-    preferLossless: false,
-    compositionDurationInFrames: composition.durationInFrames,
-    onProgress: ({ totalProgress }) => console.log("Combining output: " + Math.round(totalProgress * 100) + "%"),
-  });
+  if (typeof combineChunks === "function") {
+    await combineChunks({
+      videoFiles, audioFiles, outputLocation,
+      codec: "h264",
+      audioCodec: useAac ? "aac" : null,
+      fps: composition.fps,
+      framesPerChunk,
+      preferLossless: false,
+      compositionDurationInFrames: composition.durationInFrames,
+      onProgress: ({ totalProgress }) => console.log("Combining output: " + Math.round(totalProgress * 100) + "%"),
+    });
+  } else {
+    // Compatibility path for older submitted ZIPs whose Remotion renderer
+    // predates combineChunks(). Keep the five parallel frame renders and mux
+    // their ordered video/audio segments with the ffmpeg preinstalled on GitHub runners.
+    console.log("combineChunks() is unavailable in this Remotion version; using FFmpeg concat fallback.");
+    const makeConcatList = (files, name) => {
+      const listPath = path.join(CHUNK_DIR, name);
+      const escape = (file) => path.resolve(file).replace(/'/g, "'\\''");
+      fs.writeFileSync(listPath, files.map((file) => "file '" + escape(file) + "'").join("\\n") + "\\n");
+      return listPath;
+    };
+    const videoList = makeConcatList(videoFiles, "video-concat.txt");
+    const audioList = makeConcatList(audioFiles, "audio-concat.txt");
+    const ffmpeg = spawnSync("ffmpeg", [
+      "-hide_banner", "-y",
+      "-f", "concat", "-safe", "0", "-i", videoList,
+      "-f", "concat", "-safe", "0", "-i", audioList,
+      "-map", "0:v:0", "-map", "1:a:0",
+      "-c:v", "copy", "-c:a", "aac", "-b:a", "192k",
+      "-movflags", "+faststart", outputLocation,
+    ], { encoding: "utf8", maxBuffer: 16 * 1024 * 1024 });
+    if (ffmpeg.error) throw ffmpeg.error;
+    if (ffmpeg.status !== 0) {
+      throw new Error("FFmpeg fallback mux failed: " + (ffmpeg.stderr || ffmpeg.stdout || "unknown FFmpeg error").slice(-5000));
+    }
+  }
   if (!fs.existsSync(outputLocation) || fs.statSync(outputLocation).size === 0) throw new Error("Final MP4 was not created.");
   console.log("Final MP4 ready: " + outputLocation);
 } else {
