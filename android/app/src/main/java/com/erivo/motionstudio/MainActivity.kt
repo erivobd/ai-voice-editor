@@ -355,6 +355,12 @@ private fun NextCutApp(context: Context, onDownloadUpdate: (AppReleaseUpdate) ->
                                 } else if (rendering) {
                                     page = 2
                                 } else {
+                                    // A finished failed/cancelled attempt must not reuse its stale cloud job.
+                                    if (renderWork?.state == WorkInfo.State.FAILED ||
+                                        renderWork?.state == WorkInfo.State.CANCELLED
+                                    ) {
+                                        NextCutRenderWorker.clearSavedJob(context, uri)
+                                    }
                                     val request = OneTimeWorkRequestBuilder<NextCutRenderWorker>()
                                         .setConstraints(
                                             Constraints.Builder()
