@@ -248,6 +248,7 @@ object GitHubRepositoryClient {
         context: Context,
         uri: Uri,
         token: String,
+        originalZipName: String,
         maxParallel: Int = 5,
         onJobId: (String) -> Unit,
         onProgress: (Long, Long) -> Unit
@@ -301,6 +302,7 @@ object GitHubRepositoryClient {
             val manifest = JSONObject()
                 .put("schemaVersion", 1)
                 .put("jobId", jobId)
+                .put("sourceZipName", originalZipName)
                 .put("uploadMode", "release_asset")
                 .put("sourceReleaseTag", sourceTag)
                 .put("sourceAssetUrl", asset.getString("browser_download_url"))
@@ -382,6 +384,7 @@ object GitHubRepositoryClient {
         val manifest = JSONObject()
             .put("schemaVersion", 1)
             .put("jobId", jobId)
+            .put("sourceZipName", originalZipName)
             .put("chunkCount", chunkCount)
             .put("maxParallel", maxParallel.coerceIn(1, 5))
             .put("sizeBytes", totalBytes)
