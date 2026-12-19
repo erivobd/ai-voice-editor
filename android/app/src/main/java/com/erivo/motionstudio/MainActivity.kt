@@ -841,126 +841,109 @@ private fun HomePage(
     renderedFile: String?, onStartRender: () -> Unit
 ) {
     LazyColumn(
-        Modifier.fillMaxSize().padding(horizontal = 18.dp),
-        contentPadding = PaddingValues(top = 22.dp, bottom = 28.dp),
-        verticalArrangement = Arrangement.spacedBy(16.dp)
+        Modifier.fillMaxSize().padding(horizontal = 14.dp),
+        contentPadding = PaddingValues(top = 12.dp, bottom = 24.dp),
+        verticalArrangement = Arrangement.spacedBy(14.dp)
     ) {
         item {
-            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                Box(Modifier.size(38.dp).clip(CircleShape).background(NextCutPalette.Lime), contentAlignment = Alignment.Center) {
-                    Text("N", color = NextCutPalette.Background, fontSize = 22.sp, fontWeight = FontWeight.Black)
+            Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(22.dp))
+                .background(NextCutPalette.Surface).border(1.dp, NextCutPalette.Border, RoundedCornerShape(22.dp)).padding(18.dp)) {
+                Text(if (english) "STUDIO" else "স্টুডিও", color = NextCutPalette.TextSecondary, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                Spacer(Modifier.height(5.dp))
+                Text(if (english) "Create a new video" else "নতুন ভিডিও তৈরি করো", color = NextCutPalette.TextPrimary, fontSize = 21.sp, fontWeight = FontWeight.Bold)
+                Spacer(Modifier.height(4.dp))
+                Text(if (english) "Choose your Remotion project ZIP to begin." else "শুরু করতে তোমার Remotion প্রজেক্ট ZIP নির্বাচন করো।", color = NextCutPalette.TextSecondary, fontSize = 12.sp)
+                Spacer(Modifier.height(16.dp))
+                Column(
+                    Modifier.fillMaxWidth().clip(RoundedCornerShape(20.dp)).background(NextCutPalette.SurfaceElevated)
+                        .border(1.5.dp, NextCutPalette.Gold.copy(alpha = if (zipName != null) 0.9f else 0.42f), RoundedCornerShape(20.dp))
+                        .clickable(enabled = !rendering) { if (zipName == null) onPick() else onValidate() }
+                        .padding(horizontal = 16.dp, vertical = 22.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally
+                ) {
+                    Box(Modifier.size(54.dp).clip(RoundedCornerShape(16.dp))
+                        .background(if (zipName != null) NextCutPalette.Gold.copy(alpha = 0.15f) else NextCutPalette.Red.copy(alpha = 0.16f)),
+                        contentAlignment = Alignment.Center) {
+                        if (validating || rendering) CircularProgressIndicator(Modifier.size(26.dp), color = NextCutPalette.Gold, strokeWidth = 2.5.dp)
+                        else Icon(if (zipName == null) Icons.Rounded.CloudUpload else Icons.Rounded.FolderZip, null,
+                            tint = if (zipName != null) NextCutPalette.Gold else NextCutPalette.Red, modifier = Modifier.size(28.dp))
+                    }
+                    Spacer(Modifier.height(10.dp))
+                    Text(zipName ?: if (english) "Choose project ZIP" else "প্রজেক্ট ZIP নির্বাচন করো",
+                        color = NextCutPalette.TextPrimary, fontSize = 15.sp, fontWeight = FontWeight.Bold,
+                        maxLines = 2, overflow = TextOverflow.Ellipsis)
+                    Text(if (zipName == null) (if (english) "Tap to browse files · ZIP only" else "ফাইল থেকে নির্বাচন করতে ট্যাপ করো · শুধু ZIP")
+                        else (if (english) "Selected project package" else "নির্বাচিত প্রজেক্ট প্যাকেজ"),
+                        color = NextCutPalette.TextSecondary, fontSize = 11.sp)
+                    if (zipName != null) {
+                        Spacer(Modifier.height(12.dp))
+                        OutlinedButton(onClick = onPick, modifier = Modifier.fillMaxWidth().height(44.dp),
+                            shape = CircleShape, border = BorderStroke(1.dp, NextCutPalette.Border)) {
+                            Icon(Icons.Rounded.FolderOpen, null); Spacer(Modifier.width(7.dp))
+                            Text(if (english) "Change ZIP" else "ZIP পরিবর্তন")
+                        }
+                    }
                 }
-                Spacer(Modifier.width(10.dp))
-                Text("Next Cut", fontSize = 21.sp, fontWeight = FontWeight.Bold, color = NextCutPalette.TextPrimary)
-                Spacer(Modifier.weight(1f))
-                Row(Modifier.clip(CircleShape).background(NextCutPalette.SurfaceElevated).padding(horizontal = 11.dp, vertical = 7.dp),
-                    verticalAlignment = Alignment.CenterVertically) {
-                    Box(Modifier.size(7.dp).clip(CircleShape).background(NextCutPalette.Lime))
-                    Spacer(Modifier.width(7.dp))
-                    Text(if (english) "READY" else "প্রস্তুত", color = NextCutPalette.TextPrimary, fontSize = 10.sp, fontWeight = FontWeight.SemiBold)
+                if (zipName != null) {
+                    Spacer(Modifier.height(12.dp))
+                    Button(onClick = onValidate, enabled = !validating && !rendering,
+                        modifier = Modifier.fillMaxWidth().height(48.dp), shape = CircleShape,
+                        colors = ButtonDefaults.buttonColors(containerColor = NextCutPalette.SurfaceElevated, contentColor = NextCutPalette.Gold)) {
+                        if (validating) CircularProgressIndicator(Modifier.size(17.dp), strokeWidth = 2.dp)
+                        else Icon(Icons.Rounded.Verified, null)
+                        Spacer(Modifier.width(7.dp)); Text(if (english) "Validate project" else "প্রজেক্ট যাচাই")
+                    }
+                    validation?.let {
+                        Spacer(Modifier.height(8.dp))
+                        Text(it, color = if (it.startsWith("ZIP পরীক্ষা সফল")) NextCutPalette.Green else Color(0xFFFF8E9C), fontSize = 11.sp, lineHeight = 16.sp)
+                    }
+                    if (validation.orEmpty().startsWith("ZIP পরীক্ষা সফল")) {
+                        Spacer(Modifier.height(8.dp))
+                        Button(onClick = onStartRender, enabled = !rendering,
+                            modifier = Modifier.fillMaxWidth().height(52.dp), shape = CircleShape,
+                            colors = ButtonDefaults.buttonColors(containerColor = NextCutPalette.Red, contentColor = Color.White)) {
+                            Icon(Icons.Rounded.CloudUpload, null); Spacer(Modifier.width(8.dp))
+                            Text(if (rendering) (if (english) "Rendering…" else "রেন্ডার হচ্ছে…")
+                                else (if (english) "Start cloud render" else "ক্লাউড রেন্ডার শুরু"), fontWeight = FontWeight.Bold)
+                        }
+                    }
+                }
+                if (!githubConnected && !rendering) {
+                    Spacer(Modifier.height(8.dp))
+                    Text(if (english) "Connect GitHub in Settings to render." else "রেন্ডার করতে Settings থেকে GitHub যুক্ত করো।", color = NextCutPalette.TextSecondary, fontSize = 10.sp)
+                }
+                AnimatedVisibility(renderStatus != null) {
+                    Column(Modifier.fillMaxWidth().padding(top = 12.dp), verticalArrangement = Arrangement.spacedBy(7.dp)) {
+                        Text(renderStatus.orEmpty(), color = NextCutPalette.TextSecondary, fontSize = 11.sp)
+                        if (rendering) LinearProgressIndicator(progress = { renderProgress.coerceIn(0, 100) / 100f },
+                            modifier = Modifier.fillMaxWidth().height(7.dp).clip(CircleShape), color = NextCutPalette.Red, trackColor = NextCutPalette.Border)
+                        if (renderedFile != null) Text(if (english) "Preview ready in Render." else "Render ট্যাবে ভিডিও প্রস্তুত।", color = NextCutPalette.Green, fontSize = 10.sp)
+                    }
                 }
             }
         }
         item {
-            Column(
-                Modifier.fillMaxWidth().clip(RoundedCornerShape(30.dp))
-                    .background(NextCutPalette.Surface).border(1.dp, NextCutPalette.Border, RoundedCornerShape(30.dp))
-                    .padding(horizontal = 20.dp, vertical = 24.dp),
-                horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.spacedBy(13.dp)
-            ) {
-                Text(
-                    if (rendering) (if (english) "Rendering" else "রেন্ডার চলছে")
-                    else if (zipName != null) (if (english) "Project selected" else "প্রজেক্ট নির্বাচন করা হয়েছে")
-                    else (if (english) "Ready to create?" else "ভিডিও তৈরি করতে প্রস্তুত?"),
-                    color = NextCutPalette.TextPrimary, fontSize = 24.sp, fontWeight = FontWeight.Bold
+            Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(22.dp)).background(NextCutPalette.Surface)
+                .border(1.dp, NextCutPalette.Border, RoundedCornerShape(22.dp)).padding(16.dp)) {
+                Text(if (english) "RENDER WORKFLOW" else "রেন্ডার করার নিয়ম", color = NextCutPalette.TextSecondary, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                Spacer(Modifier.height(12.dp))
+                val steps = listOf(
+                    Triple(Icons.Rounded.FolderZip, if (english) "Select project ZIP" else "প্রজেক্ট ZIP নির্বাচন", if (english) "Choose your exported project package." else "তৈরি করা প্রজেক্ট ZIP ফাইলটি বেছে নাও।"),
+                    Triple(Icons.Rounded.Verified, if (english) "Validate project" else "প্রজেক্ট যাচাই", if (english) "Check project structure and Remotion setup." else "প্রজেক্টের ফাইল ও Remotion সেটআপ পরীক্ষা হবে।"),
+                    Triple(Icons.Rounded.CloudUpload, if (english) "Cloud render" else "ক্লাউডে রেন্ডার", if (english) "Five parallel runners process the video." else "৫টি parallel runner একসঙ্গে ভিডিও তৈরি করবে।")
                 )
-                Text(
-                    if (rendering) (renderStatus ?: if (english) "Your video is being rendered." else "তোমার ভিডিও তৈরি হচ্ছে।")
-                    else if (zipName != null) zipName
-                    else if (english) "Choose a project ZIP to get started."
-                    else "শুরু করতে প্রজেক্ট ZIP নির্বাচন করো।",
-                    color = NextCutPalette.TextSecondary, fontSize = 12.sp, maxLines = 2, overflow = TextOverflow.Ellipsis
-                )
-                Box(
-                    Modifier.size(148.dp).clip(CircleShape).background(NextCutPalette.Circle)
-                        .border(1.dp, NextCutPalette.Border, CircleShape)
-                        .clickable(enabled = !rendering) { if (zipName == null) onPick() else onValidate() },
-                    contentAlignment = Alignment.Center
-                ) {
-                    if (validating || rendering) {
-                        CircularProgressIndicator(Modifier.size(58.dp), color = NextCutPalette.Lime, strokeWidth = 3.dp)
-                    } else {
-                        Icon(if (zipName == null) Icons.Rounded.FolderOpen else Icons.Rounded.Movie,
-                            null, tint = Color.White, modifier = Modifier.size(54.dp))
-                    }
-                }
-                Text(
-                    if (zipName == null) (if (english) "CHOOSE PROJECT ZIP" else "ZIP নির্বাচন করো")
-                    else if (validation.orEmpty().startsWith("ZIP পরীক্ষা সফল")) (if (english) "PROJECT VALIDATED" else "প্রজেক্ট যাচাই হয়েছে")
-                    else (if (english) "TAP TO VALIDATE" else "যাচাই করতে ট্যাপ করো"),
-                    color = NextCutPalette.Lime, fontSize = 11.sp, fontWeight = FontWeight.Bold
-                )
-                Text(
-                    if (english) "Select · Validate · Render" else "নির্বাচন · যাচাই · রেন্ডার",
-                    color = NextCutPalette.TextSecondary, fontSize = 11.sp
-                )
-                if (zipName != null) {
-                    OutlinedButton(
-                        onClick = onPick, modifier = Modifier.fillMaxWidth().height(48.dp),
-                        shape = CircleShape, border = BorderStroke(1.dp, NextCutPalette.Border),
-                        colors = ButtonDefaults.outlinedButtonColors(contentColor = NextCutPalette.TextPrimary)
-                    ) {
-                        Icon(Icons.Rounded.FolderOpen, null)
-                        Spacer(Modifier.width(8.dp))
-                        Text(if (english) "Change ZIP" else "ZIP পরিবর্তন")
-                    }
-                    Button(
-                        onClick = onValidate, enabled = !validating && !rendering,
-                        modifier = Modifier.fillMaxWidth().height(50.dp), shape = CircleShape,
-                        colors = ButtonDefaults.buttonColors(containerColor = NextCutPalette.SurfaceElevated, contentColor = NextCutPalette.TextPrimary)
-                    ) {
-                        if (validating) CircularProgressIndicator(Modifier.size(17.dp), strokeWidth = 2.dp)
-                        else Icon(Icons.Rounded.Verified, null)
-                        Spacer(Modifier.width(8.dp))
-                        Text(if (english) "Validate project" else "প্রজেক্ট যাচাই")
-                    }
-                    if (validation != null) {
-                        Text(validation, color = if (validation.startsWith("ZIP পরীক্ষা সফল")) NextCutPalette.Lime else Color(0xFFFF8E9C),
-                            fontSize = 11.sp, lineHeight = 16.sp)
-                    }
-                    if (validation.orEmpty().startsWith("ZIP পরীক্ষা সফল")) {
-                        Button(
-                            onClick = onStartRender, enabled = !rendering,
-                            modifier = Modifier.fillMaxWidth().height(54.dp), shape = CircleShape,
-                            colors = ButtonDefaults.buttonColors(containerColor = NextCutPalette.Lime, contentColor = NextCutPalette.Background)
-                        ) {
-                            Icon(Icons.Rounded.CloudUpload, null)
-                            Spacer(Modifier.width(8.dp))
-                            Text(if (rendering) (if (english) "Rendering…" else "রেন্ডার হচ্ছে…")
-                                else (if (english) "Start render" else "রেন্ডার শুরু"), fontWeight = FontWeight.Bold)
+                steps.forEachIndexed { index, item ->
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Box(Modifier.size(38.dp).clip(RoundedCornerShape(12.dp)).background(if (index == 2) NextCutPalette.Red.copy(alpha = 0.16f) else NextCutPalette.SurfaceElevated), contentAlignment = Alignment.Center) {
+                            Icon(item.first, null, tint = if (index == 2) NextCutPalette.Red else NextCutPalette.Gold, modifier = Modifier.size(20.dp))
+                        }
+                        Spacer(Modifier.width(11.dp))
+                        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                            Text(item.second, color = NextCutPalette.TextPrimary, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+                            Text(item.third, color = NextCutPalette.TextSecondary, fontSize = 10.sp)
                         }
                     }
-                } else {
-                    TextButton(onClick = onPick) {
-                        Text(if (english) "Choose project ZIP" else "প্রজেক্ট ZIP নির্বাচন", color = NextCutPalette.TextSecondary)
-                    }
-                }
-                if (!githubConnected && !rendering) {
-                    Text(if (english) "Connect GitHub in Settings to render." else "রেন্ডার করতে Settings থেকে GitHub যুক্ত করো।",
-                        color = NextCutPalette.TextSecondary, fontSize = 10.sp)
-                }
-                AnimatedVisibility(renderStatus != null) {
-                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                        Text(renderStatus.orEmpty(), color = NextCutPalette.TextSecondary, fontSize = 11.sp)
-                        if (rendering) LinearProgressIndicator(
-                            progress = { renderProgress.coerceIn(0, 100) / 100f },
-                            modifier = Modifier.fillMaxWidth().height(6.dp).clip(CircleShape),
-                            color = NextCutPalette.Lime, trackColor = NextCutPalette.Border
-                        )
-                        if (renderedFile != null) Text(if (english) "Preview ready in Render." else "Render ট্যাবে ভিডিও প্রস্তুত।",
-                            color = NextCutPalette.Lime, fontSize = 10.sp)
-                    }
+                    if (index != 2) Spacer(Modifier.height(12.dp))
                 }
             }
         }
