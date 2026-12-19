@@ -1279,9 +1279,22 @@ private fun RenderStatusPage(
     onCancelRender: () -> Unit
 ) {
     var showCancelConfirm by remember { mutableStateOf(false) }
+    var resolvedPreviewUrl by remember(previewUrl) { mutableStateOf(previewUrl) }
     val previewContext = androidx.compose.ui.platform.LocalContext.current
-    val previewPlayer = remember(previewUrl) {
-        previewUrl?.takeIf { it.isNotBlank() }?.let { url ->
+
+    // Older installed builds may finish successfully without persisting preview_url
+    // in WorkManager output. Recover the latest published MP4 from GitHub Releases.
+    LaunchedEffect(workState, previewUrl, token) {
+        resolvedPreviewUrl = previewUrl
+        if (workState == "SUCCEEDED" && previewUrl.isNullOrBlank() && !token.isNullOrBlank()) {
+            resolvedPreviewUrl = runCatching {
+                GitHubRepositoryClient.fetchRenderReleases(token).firstOrNull()?.videoUrl
+            }.getOrNull()
+        }
+    }
+
+    val previewPlayer = remember(resolvedPreviewUrl) {
+        resolvedPreviewUrl?.takeIf { it.isNotBlank() }?.let { url ->
             ExoPlayer.Builder(previewContext).build().apply {
                 setMediaItem(MediaItem.fromUri(Uri.parse(url)))
                 prepare()
@@ -1356,7 +1369,7 @@ private fun RenderStatusPage(
                 }
             }
         }
-        if (workState == "SUCCEEDED" && !previewUrl.isNullOrBlank() && previewPlayer != null) item {
+        if (workState == "SUCCEEDED") item {
             GlassPanel(Modifier.fillMaxWidth(), radius = 24) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Icon(Icons.Rounded.PlayCircle, null, tint = NextCutPalette.Lime, modifier = Modifier.size(24.dp))
@@ -1367,27 +1380,36 @@ private fun RenderStatusPage(
                     }
                 }
                 Spacer(Modifier.height(12.dp))
-                AndroidView(
-                    factory = { viewContext ->
-                        PlayerView(viewContext).apply {
-                            player = previewPlayer
-                            useController = true
-                            controllerAutoShow = true
-                        }
-                    },
-                    update = { it.player = previewPlayer },
-                    modifier = Modifier.fillMaxWidth().height(210.dp).clip(RoundedCornerShape(16.dp))
-                )
-                Spacer(Modifier.height(12.dp))
-                Button(
-                    onClick = { onSaveRenderedFile(previewUrl) },
-                    modifier = Modifier.fillMaxWidth().height(49.dp),
-                    shape = RoundedCornerShape(15.dp),
-                    colors = ButtonDefaults.buttonColors(containerColor = NextCutPalette.Lime, contentColor = NextCutPalette.Background)
-                ) {
-                    Icon(Icons.Rounded.Download, null)
-                    Spacer(Modifier.width(8.dp))
-                    Text(if (english) "Download MP4" else "MP4 ডাউনলোড করো", fontWeight = FontWeight.Bold)
+                if (previewPlayer != null && !resolvedPreviewUrl.isNullOrBlank()) {
+                    AndroidView(
+                        factory = { viewContext ->
+                            PlayerView(viewContext).apply {
+                                player = previewPlayer
+                                useController = true
+                                controllerAutoShow = true
+                            }
+                        },
+                        update = { it.player = previewPlayer },
+                        modifier = Modifier.fillMaxWidth().height(210.dp).clip(RoundedCornerShape(16.dp))
+                    )
+                    Spacer(Modifier.height(12.dp))
+                    Button(
+                        onClick = { onSaveRenderedFile(resolvedPreviewUrl!!) },
+                        modifier = Modifier.fillMaxWidth().height(49.dp),
+                        shape = RoundedCornerShape(15.dp),
+                        colors = ButtonDefaults.buttonColors(containerColor = NextCutPalette.Lime, contentColor = NextCutPalette.Background)
+                    ) {
+                        Icon(Icons.Rounded.Download, null)
+                        Spacer(Modifier.width(8.dp))
+                        Text(if (english) "Download MP4" else "MP4 ডাউনলোড করো", fontWeight = FontWeight.Bold)
+                    }
+                } else {
+                    Text(
+                        if (english) "The MP4 was rendered. Finding its published preview link…" else "MP4 রেন্ডার সম্পন্ন হয়েছে। প্রকাশিত ভিডিওর Preview Link খোঁজা হচ্ছে…",
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        fontSize = 12.sp,
+                        lineHeight = 18.sp
+                    )
                 }
             }
         }
