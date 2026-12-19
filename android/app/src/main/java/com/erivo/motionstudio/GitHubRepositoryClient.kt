@@ -494,7 +494,7 @@ object GitHubRepositoryClient {
             val deadline = System.currentTimeMillis() + 3L * 60 * 60 * 1000
             var run: JSONObject? = null
             while (System.currentTimeMillis() < deadline && run == null) {
-                val response = executeJson(token, "GET", "$API/repos/$OWNER/$REPO/actions/workflows/next-cut-github-render.yml/runs?event=push&branch=main&per_page=100")
+                val response = executeJson(token, "GET", "$API/repos/$OWNER/$REPO/actions/workflows/next-cut-tathya-render.yml/runs?event=push&branch=main&per_page=100")
                 val runs = response.optJSONArray("workflow_runs")
                 if (runs != null) for (i in 0 until runs.length()) {
                     val item = runs.getJSONObject(i)
