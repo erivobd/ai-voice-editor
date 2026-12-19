@@ -267,6 +267,12 @@ private fun NextCutApp(context: Context, onDownloadUpdate: (AppReleaseUpdate) ->
             }
         }
         checkForUpdates(showUpToDate = false)
+        // Keep checking while the app stays open so a newly published stable release
+        // triggers the mandatory update screen without requiring an app restart.
+        while (true) {
+            delay(30 * 60 * 1000L)
+            if (updateInfo == null) checkForUpdates(showUpToDate = false)
+        }
     }
 
     LaunchedEffect(updateDownloadId) {
@@ -589,8 +595,9 @@ private fun NextCutApp(context: Context, onDownloadUpdate: (AppReleaseUpdate) ->
             }
             if (updateDialog && updateInfo != null) {
                 AlertDialog(
-                    onDismissRequest = { updateDialog = false },
-                    title = { Text(if (english) "Update available" else "নতুন আপডেট এসেছে!") },
+                    // Mandatory update: block Back/outside dismissal until the APK is installed.
+                    onDismissRequest = { },
+                    title = { Text(if (english) "Required update" else "জরুরি আপডেট প্রয়োজন") },
                     text = {
                         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                             Text("${updateInfo?.title}  ·  v${updateInfo?.versionName}", fontWeight = FontWeight.Bold)
@@ -612,14 +619,13 @@ private fun NextCutApp(context: Context, onDownloadUpdate: (AppReleaseUpdate) ->
                             Text(if (english) "Update now" else "এখনই আপডেট")
                         }
                     },
-                    dismissButton = {
-                        TextButton(onClick = { updateDialog = false }) { Text(if (english) "Later" else "পরে") }
-                    }
+                    dismissButton = { }
                 )
             }
             if (updateProgressDialog) {
                 AlertDialog(
-                    onDismissRequest = { if (updateDownloadProgress >= 100 || updateDownloadStatus.contains("failed", true) || updateDownloadStatus.contains("ব্যর্থ")) updateProgressDialog = false },
+                    // Keep the app locked while downloading or waiting for installation.
+                    onDismissRequest = { },
                     icon = { Icon(Icons.Rounded.SystemUpdate, null, tint = ElectricBlue, modifier = Modifier.size(30.dp)) },
                     title = { Text(if (english) "Updating Next Cut" else "Next Cut আপডেট হচ্ছে", fontWeight = FontWeight.Bold) },
                     text = {
@@ -643,19 +649,26 @@ private fun NextCutApp(context: Context, onDownloadUpdate: (AppReleaseUpdate) ->
                                 Spacer(Modifier.width(7.dp))
                                 Text(if (english) "Install" else "ইনস্টল")
                             }
+                        } else if (updateDownloadStatus.contains("failed", true) || updateDownloadStatus.contains("ব্যর্থ")) {
+                            TextButton(onClick = { updateDownloadId = null; updateDownloadProgress = 0; updateDialog = true; updateProgressDialog = false }) {
+                                Text(if (english) "Retry download" else "আবার ডাউনলোড")
+                            }
                         } else {
-                            TextButton(onClick = { updateProgressDialog = false }) {
-                                Text(if (english) "Hide" else "লুকাও")
+                            TextButton(onClick = { updateDownloadId?.let { id ->
+                                val manager = context.getSystemService(Context.DOWNLOAD_SERVICE) as DownloadManager
+                                manager.remove(id)
+                                updateDownloadId = null
+                                updateDownloadProgress = 0
+                                updateDownloadStatus = if (english) "Download cancelled. Tap retry to continue." else "ডাউনলোড বন্ধ হয়েছে। আবার চেষ্টা করো।"
+                                updateDialog = true
+                                updateProgressDialog = false
+                            } }) {
+                                Text(if (english) "Retry / restart" else "আবার শুরু করো")
                             }
                         }
                     },
-                    dismissButton = {
-                        if (updateDownloadStatus.contains("failed", true) || updateDownloadStatus.contains("ব্যর্থ")) {
-                            TextButton(onClick = { updateProgressDialog = false; updateDownloadId = null; updateDialog = true }) { Text(if (english) "Retry" else "আবার চেষ্টা" ) }
-                        } else if (updateDownloadProgress >= 100) {
-                            TextButton(onClick = { updateProgressDialog = false }) { Text(if (english) "Later" else "পরে") }
-                        }
-                    }
+                    dismissButton = { }
+
                 )
             }
         }
