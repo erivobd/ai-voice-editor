@@ -28,6 +28,7 @@ class NextCutRenderWorker(
         const val UNIQUE_WORK_NAME = "nextcut-cloud-render"
         const val TAG = "nextcut-render"
         const val KEY_ZIP_URI = "zip_uri"
+        const val KEY_ZIP_NAME = "zip_name"
         const val KEY_PARALLEL_JOBS = "parallel_jobs"
         private const val CHANNEL_ID = "nextcut_render_v2"
         private const val NOTIFICATION_ID = 7401
@@ -36,6 +37,9 @@ class NextCutRenderWorker(
     override suspend fun doWork(): Result {
         val uriText = inputData.getString(KEY_ZIP_URI)
             ?: return Result.failure(workDataOf("status" to "Project ZIP URI is missing."))
+        val zipName = inputData.getString(KEY_ZIP_NAME)?.takeIf { it.isNotBlank() } ?: "Project.zip"
+        val baseName = zipName.substringAfterLast('/').substringBeforeLast('.', zipName).replace(Regex("[^A-Za-z0-9._ -]"), "_").trim().ifBlank { "Project" }
+        val outputFileName = "$baseName.mp4"
         val token = GitHubDeviceAuth.getToken(applicationContext)
             ?: return Result.failure(workDataOf("status" to "GitHub connection is missing. Please reconnect GitHub."))
 
@@ -66,7 +70,7 @@ class NextCutRenderWorker(
                 publishState(0, "Uploading project ZIP to GitHub…", "Uploading")
                 setForeground(foregroundInfo("Uploading project ZIP…", 0, false))
                 submittedJob = GitHubRepositoryClient.uploadZip(
-                applicationContext, Uri.parse(uriText), token, maxParallel = parallelJobs,
+                applicationContext, Uri.parse(uriText), token, originalZipName = zipName, maxParallel = parallelJobs,
                 onJobId = { id ->
                     activeJobId = id
                     runBlocking { publishState(0, "Preparing upload · $id", "Uploading", jobId = id) }
@@ -117,7 +121,7 @@ class NextCutRenderWorker(
                 }
             }
 
-            val previewUrl = "https://github.com/erivobd/ai-voice-editor/releases/download/render-" + run.number + "/documentary.mp4"
+            val previewUrl = "https://github.com/erivobd/ai-voice-editor/releases/download/render-" + run.number + "/" + Uri.encode(outputFileName).replace("+", "%20")
             publishState(100, "Render complete. Stream the preview online, then download only if you want to save it.", "Preview ready")
             setForeground(foregroundInfo("Render complete. Online preview is ready.", 100, true))
             jobPrefs.edit().remove(savedJobKey).apply()
@@ -125,7 +129,7 @@ class NextCutRenderWorker(
                 "progress" to 100,
                 "status" to "Preview ready. Watch online, then tap Download MP4 to save it.",
                 "preview_url" to previewUrl,
-                "file_name" to ("NextCut-" + run.number + ".mp4")
+                "file_name" to outputFileName
             ))
         } catch (cancelled: CancellationException) {
             // WorkManager may stop this worker when Android loses connectivity or reclaims
