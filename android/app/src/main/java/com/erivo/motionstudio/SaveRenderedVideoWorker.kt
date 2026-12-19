@@ -119,9 +119,25 @@ class SaveRenderedVideoWorker(
         } catch (error: Exception) {
             destination?.let { runCatching { applicationContext.contentResolver.delete(it, null, null) } }
             val message = error.message ?: "Could not download MP4."
-            setForeground(foregroundInfo("MP4 download failed: $message", 0, true))
-            Result.failure(workDataOf("status" to message))
+            if (isTransientNetworkError(error)) {
+                setForeground(foregroundInfo("Network interrupted. MP4 download will retry when online.", 0, false))
+                Result.retry()
+            } else {
+                setForeground(foregroundInfo("MP4 download failed: $message", 0, true))
+                Result.failure(workDataOf("status" to message))
+            }
         }
+    }
+
+    private fun isTransientNetworkError(error: Throwable): Boolean {
+        var current: Throwable? = error
+        while (current != null) {
+            if (current is java.io.IOException) return true
+            val message = current.message.orEmpty().lowercase()
+            if (listOf("timeout", "connection reset", "network", "socket", "failed to connect", "unable to resolve").any { it in message }) return true
+            current = current.cause
+        }
+        return false
     }
 
     private fun createNotificationChannel() {
