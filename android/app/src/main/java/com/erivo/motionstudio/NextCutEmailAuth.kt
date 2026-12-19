@@ -24,7 +24,7 @@ object NextCutEmailAuth {
         if (firebaseAuth != null) return true
 
         val options = FirebaseOptions.Builder()
-            .setApiKey("AIzaSyCRW1e_6Tpv61koosb97n9-nMCqRMSPlI")
+            .setApiKey("AIzaSyCRW1e_6Tpv61koosb97n_9-nMCqRMSPlI")
             .setApplicationId("1:153898117826:android:c004323c316b6b09a6a95b")
             .setProjectId("next-cut-b1d21")
             .build()
