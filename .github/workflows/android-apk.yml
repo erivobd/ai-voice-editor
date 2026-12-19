@@ -22,48 +22,19 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@v4
-      - name: Encrypt STUDIO_TOKEN into Android vault
+      - name: Keep shared credentials out of the APK
         env:
-          STUDIO_TOKEN: ${{ secrets.STUDIO_TOKEN }}
-          STUDIO_PIN: ${{ secrets.STUDIO_PIN }}
           REPO_FULL: ${{ github.repository }}
-        shell: bash
         run: |
           set -euo pipefail
           mkdir -p android/app/src/main/assets
           node <<'NODE'
           const fs = require('fs');
-          const crypto = require('crypto');
-          const token = (process.env.STUDIO_TOKEN || '').trim();
-          const pin = (process.env.STUDIO_PIN || '').trim();
-          const repo = (process.env.REPO_FULL || '').trim();
-
-          function encrypt(text, passphrase) {
-            const salt = crypto.randomBytes(16);
-            const iv = crypto.randomBytes(12);
-            const key = crypto.pbkdf2Sync(passphrase, salt, 100000, 32, 'sha256');
-            const cipher = crypto.createCipheriv('aes-256-gcm', key, iv);
-            const encrypted = Buffer.concat([cipher.update(text, 'utf8'), cipher.final()]);
-            const packed = Buffer.concat([encrypted, cipher.getAuthTag()]);
-            return {
-              s: salt.toString('base64'),
-              i: iv.toString('base64'),
-              c: packed.toString('base64'),
-              r: repo
-            };
-          }
-
-          const appVault = token
-            ? encrypt(token, 'TD_STUDIO_AUTH_VAULT_2026_V17')
-            : null;
-          const pinVault = token && pin ? encrypt(token, pin) : null;
           fs.writeFileSync(
             'android/app/src/main/assets/studio_token_vault.json',
-            JSON.stringify({ appVault, pinVault, repository: repo }, null, 2)
+            JSON.stringify({ appVault: null, pinVault: null, repository: process.env.REPO_FULL }, null, 2)
           );
-          console.log(token
-            ? 'Encrypted STUDIO_TOKEN vault generated.'
-            : 'STUDIO_TOKEN is not configured; vault will be empty and saved Device Flow auth remains available.');
+          console.log('No shared GitHub token is embedded in the APK. Each user signs in with their own account.');
           NODE
       - name: Set up Java 17
         uses: actions/setup-java@v4
