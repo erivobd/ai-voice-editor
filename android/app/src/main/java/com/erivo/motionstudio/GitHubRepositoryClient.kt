@@ -430,7 +430,7 @@ object GitHubRepositoryClient {
             val item = runs.optJSONObject(index) ?: return@mapNotNull null
             val title = item.optString("display_title").ifBlank { "Next Cut Render #${item.optInt("run_number")}" }
             val jobId = Regex("job-[a-fA-F0-9]{16}").find(title)?.value
-            // Limit release-metadata lookups to protect the GitHub API rate limit.
+            // Limit progress-file lookups to protect the GitHub API rate limit.
             val progress = if (!jobId.isNullOrBlank() && progressReads < 8) {
                 progressReads++
                 readRenderProgress(token, jobId)
