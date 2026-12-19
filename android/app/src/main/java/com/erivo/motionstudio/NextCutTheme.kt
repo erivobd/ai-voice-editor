@@ -13,6 +13,7 @@ object NextCutPalette {
     val NavSurface = Color(0xFF121826)
     val Border = Color(0xFF334155)
     val Gold = Color(0xFFFDD40D)
+    val Red = Color(0xFFF83637)
     val Lime = Gold
     val Cyan = Color(0xFF38BDF8)
     val Green = Color(0xFF22C55E)
