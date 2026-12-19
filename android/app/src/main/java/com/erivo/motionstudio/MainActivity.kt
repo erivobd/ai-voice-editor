@@ -397,7 +397,7 @@ private fun NextCutApp(context: Context, onDownloadUpdate: (AppReleaseUpdate) ->
                         )
                         1 -> ProjectsPage(english, dark, zipName, validation, GitHubDeviceAuth.getToken(context))
                         2 -> RenderStatusPage(
-                            english, rendering, renderProgress, renderStatus, previewUrl, renderWork?.state?.name ?: "IDLE",
+                            english, rendering, renderProgress, renderStatus, previewUrl, renderWork?.state?.name ?: "IDLE", GitHubDeviceAuth.getToken(context),
                             renderPhase, uploadProgress, uploadedBytes, uploadTotalBytes, runnerProgress,
                             onSaveRenderedFile = { path ->
                                 val request = OneTimeWorkRequestBuilder<SaveRenderedVideoWorker>()
@@ -1160,8 +1160,22 @@ private fun ProjectsPage(english: Boolean, dark: Boolean, zipName: String?, vali
                 }
             },
             confirmButton = {
-                TextButton(onClick = { selectedRelease = null }) {
-                    Text(if (english) "Close" else "বন্ধ করো")
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                    TextButton(onClick = { selectedRelease = null }) {
+                        Text(if (english) "Close" else "বন্ধ করো")
+                    }
+                    Button(onClick = {
+                        val request = OneTimeWorkRequestBuilder<SaveRenderedVideoWorker>()
+                            .setInputData(workDataOf(SaveRenderedVideoWorker.KEY_DOWNLOAD_URL to release.videoUrl))
+                            .addTag("nextcut-mp4-download").build()
+                        WorkManager.getInstance(context).enqueue(request)
+                        selectedRelease = null
+                        Toast.makeText(context, if (english) "Video download started." else "ভিডিও ডাউনলোড শুরু হয়েছে।", Toast.LENGTH_SHORT).show()
+                    }) {
+                        Icon(Icons.Rounded.Download, null)
+                        Spacer(Modifier.width(5.dp))
+                        Text(if (english) "Download" else "ডাউনলোড")
+                    }
                 }
             },
             containerColor = NextCutPalette.Surface,
@@ -1174,13 +1188,36 @@ private fun ProjectsPage(english: Boolean, dark: Boolean, zipName: String?, vali
 @Composable
 private fun RenderStatusPage(
     english: Boolean, rendering: Boolean, progress: Int, status: String?,
-    previewUrl: String?, workState: String, renderPhase: String,
+    previewUrl: String?, workState: String, token: String?, renderPhase: String,
     uploadProgress: Int, uploadedBytes: Long, uploadTotalBytes: Long, runnerProgress: String,
     onSaveRenderedFile: (String) -> Unit,
     onCancelRender: () -> Unit
 ) {
     var showCancelConfirm by remember { mutableStateOf(false) }
+    var cloudJobs by remember { mutableStateOf<List<NextCutCloudJob>>(emptyList()) }
+    var cloudReleases by remember { mutableStateOf<List<NextCutProjectRelease>>(emptyList()) }
+    var cloudHistoryLoading by remember { mutableStateOf(false) }
+    var cloudHistoryError by remember { mutableStateOf<String?>(null) }
+    var cloudHistoryRefresh by remember { mutableIntStateOf(0) }
     val context = androidx.compose.ui.platform.LocalContext.current
+    LaunchedEffect(token, cloudHistoryRefresh) {
+        if (token.isNullOrBlank()) return@LaunchedEffect
+        cloudHistoryLoading = true
+        cloudHistoryError = null
+        try {
+            val results = kotlinx.coroutines.coroutineScope {
+                val jobs = async { GitHubRepositoryClient.fetchRecentCloudJobs(token) }
+                val releases = async { GitHubRepositoryClient.fetchRenderReleases(token) }
+                jobs.await() to releases.await()
+            }
+            cloudJobs = results.first
+            cloudReleases = results.second
+        } catch (e: Exception) {
+            cloudHistoryError = e.message?.take(180) ?: "Cloud history could not be loaded."
+        } finally {
+            cloudHistoryLoading = false
+        }
+    }
     val player = remember(previewUrl) {
         previewUrl?.let { url ->
             ExoPlayer.Builder(context).build().apply {
@@ -1204,7 +1241,62 @@ private fun RenderStatusPage(
     }
     LazyColumn(Modifier.fillMaxSize().padding(horizontal = 20.dp), contentPadding = PaddingValues(top = 28.dp, bottom = 30.dp), verticalArrangement = Arrangement.spacedBy(18.dp)) {
         item {
-            Text(if (english) "Render status" else "রেন্ডার স্ট্যাটাস", fontSize = 29.sp, fontWeight = FontWeight.Bold)
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f)) {
+                    Text(if (english) "Render status" else "রেন্ডার স্ট্যাটাস", fontSize = 29.sp, fontWeight = FontWeight.Bold)
+                    Text(if (english) "Cloud jobs and saved renders sync from GitHub." else "GitHub থেকে ক্লাউড কাজ ও সংরক্ষিত ভিডিওর তথ্য আসবে।", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 11.sp)
+                }
+                IconButton(onClick = { cloudHistoryRefresh++ }, enabled = !cloudHistoryLoading) {
+                    if (cloudHistoryLoading) CircularProgressIndicator(Modifier.size(20.dp), color = NextCutPalette.Lime, strokeWidth = 2.dp)
+                    else Icon(Icons.Rounded.Refresh, contentDescription = "Refresh cloud history", tint = NextCutPalette.Lime)
+                }
+            }
+        }
+        if (cloudHistoryError != null) item {
+            Text(cloudHistoryError.orEmpty(), color = Color(0xFFFF8A80), fontSize = 10.sp)
+        }
+        if (cloudJobs.isNotEmpty()) item {
+            GlassPanel(Modifier.fillMaxWidth(), radius = 22) {
+                Text(if (english) "CLOUD RENDER HISTORY" else "ক্লাউড রেন্ডার হিস্ট্রি", color = NextCutPalette.Lime, fontSize = 10.sp, fontWeight = FontWeight.Bold)
+                cloudJobs.take(8).forEach { job ->
+                    Spacer(Modifier.height(9.dp))
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Column(Modifier.weight(1f)) {
+                            Text(job.title, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            Text(job.createdAt.take(16).replace("T", " ") + " · " + if (job.status == "completed") job.conclusion else job.status,
+                                color = NextCutPalette.TextSecondary, fontSize = 10.sp)
+                        }
+                        val done = job.status == "completed" && job.conclusion == "success"
+                        Icon(if (done) Icons.Rounded.CheckCircle else if (job.status == "completed") Icons.Rounded.ErrorOutline else Icons.Rounded.CloudSync,
+                            null, tint = if (done) NextCutPalette.Lime else ElectricBlue, modifier = Modifier.size(21.dp))
+                    }
+                }
+            }
+        }
+        if (cloudReleases.isNotEmpty()) item {
+            GlassPanel(Modifier.fillMaxWidth(), radius = 22) {
+                Text(if (english) "RECENT COMPLETED VIDEOS" else "সর্বশেষ সম্পন্ন ভিডিও", color = NextCutPalette.Lime, fontSize = 10.sp, fontWeight = FontWeight.Bold)
+                cloudReleases.take(3).forEach { release ->
+                    Spacer(Modifier.height(10.dp))
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Column(Modifier.weight(1f)) {
+                            Text(release.title, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            Text(release.publishedAt.take(10), color = NextCutPalette.TextSecondary, fontSize = 10.sp)
+                        }
+                        TextButton(onClick = {
+                            val request = OneTimeWorkRequestBuilder<SaveRenderedVideoWorker>()
+                                .setInputData(workDataOf(SaveRenderedVideoWorker.KEY_DOWNLOAD_URL to release.videoUrl))
+                                .addTag("nextcut-mp4-download").build()
+                            WorkManager.getInstance(context).enqueue(request)
+                        }) {
+                            Icon(Icons.Rounded.Download, null, tint = NextCutPalette.Lime)
+                            Text(if (english) "Download" else "ডাউনলোড", color = NextCutPalette.Lime, fontSize = 10.sp)
+                        }
+                    }
+                }
+            }
+        }
+
             Text(if (english) "Saved by Android WorkManager. Your status remains after reopening the app." else "Android WorkManager-এ স্ট্যাটাস সংরক্ষিত থাকে। অ্যাপ বন্ধ করে আবার খুললেও এখানে দেখা যাবে।", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 12.sp, lineHeight = 18.sp)
         }
         if (renderPhase == "Uploading" || (uploadProgress == 100 && renderPhase == "Preparing project")) item {
