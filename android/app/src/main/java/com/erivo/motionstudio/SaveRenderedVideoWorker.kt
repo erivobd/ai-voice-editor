@@ -13,6 +13,7 @@ import androidx.work.CoroutineWorker
 import androidx.work.ForegroundInfo
 import androidx.work.WorkerParameters
 import androidx.work.workDataOf
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import okhttp3.OkHttpClient
@@ -49,7 +50,7 @@ class SaveRenderedVideoWorker(
             setForeground(foregroundInfo("Downloading MP4 to Movies/Next Cut…", 0, false))
 
             val values = ContentValues().apply {
-                put(MediaStore.Video.Media.DISPLAY_NAME, "NextCut-${System.currentTimeMillis()}.mp4")
+                put(MediaStore.Video.Media.DISPLAY_NAME, Uri.parse(downloadUrl).lastPathSegment?.let { Uri.decode(it) }?.takeIf { it.endsWith(".mp4", true) } ?: "Rendered-video.mp4")
                 put(MediaStore.Video.Media.MIME_TYPE, "video/mp4")
                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
                     put(MediaStore.Video.Media.RELATIVE_PATH, "Movies/Next Cut")
@@ -79,7 +80,7 @@ class SaveRenderedVideoWorker(
                         val buffer = ByteArray(256 * 1024)
                         var lastUpdate = 0L
                         while (true) {
-                            if (isStopped) error("Download was stopped.")
+                            if (isStopped) throw CancellationException("MP4 download was cancelled.")
                             val count = input.read(buffer)
                             if (count < 0) break
                             output.write(buffer, 0, count)
@@ -112,12 +113,31 @@ class SaveRenderedVideoWorker(
                 "status" to "MP4 saved to Movies/Next Cut.",
                 "saved_uri" to destination.toString()
             ))
+        } catch (cancelled: CancellationException) {
+            destination?.let { runCatching { applicationContext.contentResolver.delete(it, null, null) } }
+            throw cancelled
         } catch (error: Exception) {
             destination?.let { runCatching { applicationContext.contentResolver.delete(it, null, null) } }
             val message = error.message ?: "Could not download MP4."
-            setForeground(foregroundInfo("MP4 download failed: $message", 0, true))
-            Result.failure(workDataOf("status" to message))
+            if (isTransientNetworkError(error)) {
+                setForeground(foregroundInfo("Network interrupted. MP4 download will retry when online.", 0, false))
+                Result.retry()
+            } else {
+                setForeground(foregroundInfo("MP4 download failed: $message", 0, true))
+                Result.failure(workDataOf("status" to message))
+            }
         }
+    }
+
+    private fun isTransientNetworkError(error: Throwable): Boolean {
+        var current: Throwable? = error
+        while (current != null) {
+            if (current is java.io.IOException) return true
+            val message = current.message.orEmpty().lowercase()
+            if (listOf("timeout", "connection reset", "network", "socket", "failed to connect", "unable to resolve").any { it in message }) return true
+            current = current.cause
+        }
+        return false
     }
 
     private fun createNotificationChannel() {
