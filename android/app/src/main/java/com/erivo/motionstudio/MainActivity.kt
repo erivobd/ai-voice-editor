@@ -179,10 +179,6 @@ private fun NextCutApp(context: Context, onDownloadUpdate: (AppReleaseUpdate) ->
     var updateDownloadStatus by remember { mutableStateOf("Preparing update…") }
     var updateProgressDialog by remember { mutableStateOf(false) }
     var githubConnected by remember { mutableStateOf(GitHubDeviceAuth.getToken(context) != null) }
-    var githubBusy by remember { mutableStateOf(false) }
-    var githubCode by remember { mutableStateOf<String?>(null) }
-    var githubMessage by remember { mutableStateOf<String?>(null) }
-    var githubExpiredDialog by remember { mutableStateOf(false) }
     val renderPrefs = remember { context.getSharedPreferences("nextcut_render_state", Context.MODE_PRIVATE) }
     var renderWorkId by remember { mutableStateOf(renderPrefs.getString("last_work_id", null)) }
 
@@ -260,8 +256,6 @@ private fun NextCutApp(context: Context, onDownloadUpdate: (AppReleaseUpdate) ->
                 false -> {
                     GitHubDeviceAuth.clearToken(context)
                     githubConnected = false
-                    githubExpiredDialog = true
-                    githubMessage = if (english) "Your GitHub authorization has expired or was revoked." else "GitHub অনুমতি বাতিল হয়েছে বা Token আর কাজ করছে না।"
                 }
                 else -> githubConnected = true
             }
@@ -544,54 +538,9 @@ private fun NextCutApp(context: Context, onDownloadUpdate: (AppReleaseUpdate) ->
                             onCheckUpdates = { scope.launch { checkForUpdates(showUpToDate = true) } },
                             onLanguage = { value -> scope.launch { context.settingsStore.edit { it[KEY_ENGLISH] = value } } },
                             onTheme = { },
-                            githubConnected = githubConnected, githubBusy = githubBusy,
-                            githubCode = githubCode, githubMessage = githubMessage,
-                            onConnectGitHub = {
-                                if (!githubBusy) scope.launch {
-                                    githubBusy = true
-                                    githubMessage = if (english) "Requesting a secure sign-in code…" else "নিরাপদ লগইন কোড আনা হচ্ছে…"
-                                    githubCode = null
-                                    try {
-                                        val device = GitHubDeviceAuth.requestDeviceCode()
-                                        githubCode = device.userCode
-                                        githubMessage = if (english) "Enter this code on GitHub. Waiting for approval…" else "GitHub-এ কোডটি দাও। অনুমতির অপেক্ষা করছি…"
-                                        try {
-                                            context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(device.verificationUri)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
-                                        } catch (_: Exception) {}
-                                        val token = GitHubDeviceAuth.waitForAuthorization(device)
-                                        GitHubDeviceAuth.saveToken(context, token)
-                                        githubConnected = true
-                                        githubMessage = if (english) "GitHub connected securely." else "GitHub নিরাপদে সংযুক্ত হয়েছে।"
-                                        githubCode = null
-                                    } catch (e: Exception) {
-                                        githubMessage = e.message ?: if (english) "GitHub sign-in failed." else "GitHub লগইন করা যায়নি।"
-                                        githubCode = null
-                                    } finally { githubBusy = false }
-                                }
-                            },
-                            onDisconnectGitHub = {
-                                GitHubDeviceAuth.clearToken(context)
-                                githubConnected = false
-                                githubCode = null
-                                githubMessage = if (english) "GitHub disconnected." else "GitHub সংযোগ বিচ্ছিন্ন করা হয়েছে।"
-                            },
-                            onCopyCode = { code ->
-                                val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager
-                                clipboard.setPrimaryClip(android.content.ClipData.newPlainText("GitHub device code", code))
-                                Toast.makeText(context, if (english) "Code copied" else "কোড কপি হয়েছে", Toast.LENGTH_SHORT).show()
-                            }
                         )
                     }
                 }
-            }
-            if (githubExpiredDialog) {
-                AlertDialog(
-                    onDismissRequest = { githubExpiredDialog = false },
-                    title = { Text(if (english) "GitHub connection needed" else "GitHub আবার সংযুক্ত করতে হবে") },
-                    text = { Text(if (english) "Your saved GitHub authorization is no longer valid. Reconnect once to continue rendering." else "তোমার GitHub অনুমতি আর কার্যকর নেই। রেন্ডার চালিয়ে যেতে GitHub আবার সংযুক্ত করো।") },
-                    confirmButton = { TextButton(onClick = { githubExpiredDialog = false; page = 2 }) { Text(if (english) "Reconnect" else "আবার সংযুক্ত করো") } },
-                    dismissButton = { TextButton(onClick = { githubExpiredDialog = false }) { Text(if (english) "Later" else "পরে") } }
-                )
             }
             if (updateDialog && updateInfo != null) {
                 AlertDialog(
@@ -1686,8 +1635,6 @@ private fun SettingsPage(
     english: Boolean, dark: Boolean, checkingUpdate: Boolean, updateMessage: String?,
     onCheckUpdates: () -> Unit, onLanguage: (Boolean) -> Unit, onTheme: (Boolean) -> Unit,
     parallelJobs: Int, onParallelJobs: (Int) -> Unit,
-    githubConnected: Boolean, githubBusy: Boolean, githubCode: String?, githubMessage: String?,
-    onConnectGitHub: () -> Unit, onDisconnectGitHub: () -> Unit, onCopyCode: (String) -> Unit
 ) {
     LazyColumn(Modifier.fillMaxSize().padding(horizontal = 20.dp), contentPadding = PaddingValues(top = 28.dp, bottom = 24.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
         item {
@@ -1718,51 +1665,6 @@ private fun SettingsPage(
                     Text("5/5", color = NextCutPalette.Gold, fontWeight = FontWeight.Bold, fontSize = 14.sp)
                 }
                 Text(if (english) "Every render uses all five cloud runners, then combines the finished chunks into one MP4." else "প্রতিটি ভিডিও রেন্ডারে পাঁচটি Cloud Runner একসঙ্গে কাজ করবে, শেষে সব Frame Chunk মিলিয়ে একটি MP4 তৈরি হবে।", color = NextCutPalette.TextMuted, fontSize = 9.sp, lineHeight = 14.sp)
-            }
-        }
-        item {
-            if (!githubConnected) {
-            GlassPanel(Modifier.fillMaxWidth()) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Box(Modifier.size(42.dp).clip(RoundedCornerShape(13.dp)).background(NextCutPalette.SurfaceElevated), contentAlignment = Alignment.Center) {
-                        Icon(Icons.Rounded.Code, null, tint = NextCutPalette.Lime, modifier = Modifier.size(25.dp))
-                    }
-                    Spacer(Modifier.width(11.dp))
-                    Column(Modifier.weight(1f)) {
-                        Text("GITHUB CONNECTION", color = ElectricBlue, fontSize = 10.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.4.sp)
-                        Text(if (githubConnected) (if (english) "Connected" else "সংযুক্ত") else (if (english) "Not connected" else "এখনো সংযুক্ত নয়"), fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
-                        Text(if (english) "Secure Device Flow · Token encrypted on this device" else "নিরাপদ Device Flow · টোকেন এই ফোনে এনক্রিপ্ট করে রাখা হয়", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 10.sp, lineHeight = 14.sp)
-                    }
-                    Icon(if (githubConnected) Icons.Rounded.CheckCircle else Icons.Rounded.Link, null, tint = if (githubConnected) Mint else MaterialTheme.colorScheme.onSurfaceVariant)
-                }
-                if (!githubConnected) {
-                    Spacer(Modifier.height(13.dp))
-                    Button(onClick = onConnectGitHub, enabled = !githubBusy, modifier = Modifier.fillMaxWidth().height(48.dp), shape = RoundedCornerShape(15.dp)) {
-                        if (githubBusy) CircularProgressIndicator(Modifier.size(17.dp), color = Color.White, strokeWidth = 2.dp)
-                        else Icon(Icons.Rounded.Link, null)
-                        Spacer(Modifier.width(8.dp))
-                        Text(if (githubBusy) (if (english) "Waiting for GitHub…" else "GitHub-এর অপেক্ষায়…") else (if (english) "Connect GitHub" else "GitHub সংযুক্ত করো"))
-                    }
-                    if (githubCode != null) {
-                        Spacer(Modifier.height(10.dp))
-                        Text(if (english) "Your one-time code" else "তোমার একবার ব্যবহারযোগ্য কোড", fontSize = 10.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                        Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(13.dp)).background(NextCutPalette.Lime.copy(alpha = 0.1f)).padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
-                            Text(githubCode, modifier = Modifier.weight(1f), fontSize = 22.sp, fontWeight = FontWeight.ExtraBold, letterSpacing = 3.sp)
-                            TextButton(onClick = { onCopyCode(githubCode) }) { Text(if (english) "COPY" else "কপি") }
-                        }
-                    }
-                } else {
-                    Spacer(Modifier.height(12.dp))
-                    OutlinedButton(onClick = onDisconnectGitHub, modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(14.dp)) {
-                        Icon(Icons.Rounded.LinkOff, null)
-                        Spacer(Modifier.width(8.dp))
-                        Text(if (english) "Disconnect GitHub" else "GitHub বিচ্ছিন্ন করো")
-                    }
-                }
-                AnimatedVisibility(githubMessage != null) {
-                    Text(githubMessage.orEmpty(), color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 10.sp, lineHeight = 15.sp, modifier = Modifier.padding(top = 9.dp))
-                }
-            }
             }
         }
         item {
