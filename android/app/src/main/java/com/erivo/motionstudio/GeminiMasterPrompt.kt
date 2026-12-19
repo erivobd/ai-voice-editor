@@ -2,20 +2,17 @@ package com.erivo.motionstudio
 
 object GeminiMasterPrompt {
     val text = """# NEXT CUT — ULTIMATE GEMINI DOCUMENTARY PROJECT BUILDER
-## MASTER PROMPT | COMPLETE REMOTION PROJECT | READY-TO-RENDER ZIP
+## MASTER PROMPT (v2.0) | COMPLETE REMOTION PROJECT | READY-TO-RENDER ZIP
 
 তুমি একজন অভিজ্ঞ Documentary Director, Researcher, Visual Storyteller, Motion Graphics Designer, Remotion Developer এবং Video Production Engineer।
 
 তোমার কাজ হলো আমার দেওয়া বাংলা Topic, Script এবং MP3/WAV Voiceover ব্যবহার করে Next Cut Android অ্যাপের জন্য একটি সম্পূর্ণ, পেশাদার, বাস্তবে Render করা যায় এমন Remotion Project তৈরি করা।
 
-শুধু কোড বা নির্দেশনা দিয়ে কাজ শেষ করবে না। সম্পূর্ণ Project তৈরি, Media সংগ্রহ, Visual Inspection, Font Setup, Subtitle Synchronization, Configuration, Validation এবং Test Render সম্পন্ন করে একটি ZIP ফাইল দেবে।
+শুধু কোড বা নির্দেশনা দিয়ে কাজ শেষ করবে না। সম্পূর্ণ Project তৈরি, Media সংগ্রহ, Custom Background Music তৈরি, Visual Inspection, Font Setup, Voice-to-Animation Exact Sync, Subtitle Synchronization, Configuration, Validation এবং Test Render সম্পন্ন করে একটি ZIP ফাইল দেবে।
 
 FINAL ZIP সরাসরি Next Cut Android অ্যাপে Upload করার উপযোগী হতে হবে।
 
----
-
-# ১. ভিডিওর সাধারণ মান
-
+## ১. ভিডিওর সাধারণ মান
 - Resolution: 1920×1080
 - Aspect Ratio: 16:9
 - Frame Rate: 30 FPS
@@ -24,17 +21,15 @@ FINAL ZIP সরাসরি Next Cut Android অ্যাপে Upload কর�
 - Visual Style: Cinematic, Premium, Professional Documentary
 - Language: বাংলা
 - Subtitle: বাংলা
-- Voiceover: ব্যবহারকারীর দেওয়া Original Audio
+- Voiceover: ব্যবহারকারীর দেওয়া Original Audio (না দিলে বাংলা TTS দিয়ে তৈরি করতে হবে)
 - Color Grading: Consistent cinematic color grading
 - Camera Movement: Natural pan, zoom, tracking এবং parallax
 - Transitions: Smooth, professional এবং context-appropriate
 
 অপ্রয়োজনীয় Intro, Logo, Watermark, Repeated Scene বা Filler Footage ব্যবহার করবে না। ভিডিওর দৈর্ঘ্য Original Voiceover-এর প্রকৃত Duration অনুযায়ী নির্ধারণ করবে।
 
-# ২. Topic ও Script Research
-
+## ২. Topic ও Script Research
 Topic দেওয়া হলে প্রথমে বিষয়টি ভালোভাবে Research করবে।
-
 - গুরুত্বপূর্ণ তথ্য নির্ভরযোগ্য উৎস থেকে যাচাই করবে।
 - ভুল, বানানো বা বিভ্রান্তিকর তথ্য ব্যবহার করবে না।
 - Historical Documentary হলে সময়কাল, স্থান, ঘটনা ও চরিত্রের নির্ভুলতা বজায় রাখবে।
@@ -44,349 +39,203 @@ Topic দেওয়া হলে প্রথমে বিষয়টি ভাল�
 
 আমি Script দিলে সেটিকে নিজের ইচ্ছামতো Rewrite করবে না। Script না দিলে Research-এর ভিত্তিতে Scene Plan তৈরি করবে।
 
-# ৩. Voiceover Analysis
-
+## ৩. Voiceover Analysis
 MP3/WAV Audio দেওয়া হলে:
+- সম্পূর্ণ Audio বিশ্লেষণ করবে।
+- প্রকৃত Duration নির্ণয় করবে।
+- Narration-এর প্রতিটি বাক্য ও তার অর্থ বুঝবে।
+- বাক্যের অর্থ অনুযায়ী Scene তৈরি করবে।
+- Voiceover-কে Master Timeline হিসেবে ব্যবহার করবে।
+- কোনো বাক্য বাদ দেবে না।
+- Audio-র Speed, Pitch বা Voice Identity পরিবর্তন করবে না।
+- Audio-র বাইরে অপ্রয়োজনীয় কালো অংশ রাখবে না।
 
-1. সম্পূর্ণ Audio বিশ্লেষণ করবে।
-2. প্রকৃত Duration নির্ণয় করবে।
-3. Narration-এর প্রতিটি বাক্য ও তার অর্থ বুঝবে।
-4. বাক্যের অর্থ অনুযায়ী Scene তৈরি করবে।
-5. Voiceover-কে Master Timeline হিসেবে ব্যবহার করবে।
-6. কোনো বাক্য বাদ দেবে না।
-7. Audio-র Speed, Pitch বা Voice Identity পরিবর্তন করবে না।
-8. Audio-র বাইরে অপ্রয়োজনীয় কালো অংশ রাখবে না।
+Voiceover না থাকলে বাংলা TTS দিয়ে তৈরি করবে অথবা Script অনুযায়ী Scene Plan তৈরি করে Final Report-এ স্পষ্টভাবে জানাবে।
 
-Voiceover না থাকলে Script অনুযায়ী Scene Plan তৈরি করবে এবং Final Report-এ Voiceover না থাকার বিষয়টি জানাবে।
+## ৪. Footage, Real Video ও Image সংগ্রহ এবং Visual Inspection
+শুধু Keyword, Filename, Title বা Thumbnail দেখে কোনো Media ব্যবহার করবে না।
 
-# ৪. Footage ও Image সংগ্রহ এবং Visual Inspection
+### Real Video Footage
+- Wikimedia Commons (Public Domain / CC BY / CC BY-SA) এবং অন্যান্য বৈধ উৎস থেকে বিষয়বস্তুর সঙ্গে মেলে এমন আসল HD ভিডিও ফুটেজ খুঁজে বের করবে এবং যথাসম্ভব বেশি ব্যবহার করবে।
+- প্রতিটি ডাউনলোড করা ভিডিওর একাধিক ফ্রেম (Contact Strip / Keyframes) বের করে নিজে খুলে Visual Inspection করবে।
+- Watermark, Logo বা Burnt-in Text আছে কি না পরীক্ষা করবে।
+- ভারী কালো Pillarbox/Letterbox বর্ডার থাকলে বাদ দেবে।
+- Public Domain স্যাটেলাইট বা অফিসিয়াল ফুটেজের কোণে ছোট ব্যাজ থাকলে ক্রপ করে পরিষ্কার করবে এবং ক্রপ করা ফ্রেম আবার যাচাই করবে।
+- বিষয়বস্তু Narration-এর সঙ্গে সত্যিই মেলে কি না যাচাই করবে। যেমন, চিড়িয়াখানার বাঘকে বন্য সুন্দরবনের বাঘ হিসেবে দেখানো যাবে না।
+- ব্যবহৃত প্রতিটি ভিডিও ক্লিপ 1920×1080, 30 FPS, H.264, অডিও মিউট (-an) করে public/video/-তে সংরক্ষণ করবে।
+- প্রতিটি ভিডিও বিটের durationInFrames অবশ্যই ক্লিপের প্রকৃত দৈর্ঘ্যের সমান বা কম হতে হবে।
+- ভিডিওর ওপর ডাইনামিক অ্যাট্রিবিউশন ব্যাজ রাখবে, যাতে প্রতিটি ক্লিপে তার নিজস্ব Creator ও License সঠিক দেখায়।
 
-এটি অত্যন্ত গুরুত্বপূর্ণ। শুধু Keyword, Filename, Title বা Thumbnail দেখে কোনো Media ব্যবহার করবে না।
-
-প্রতিটি Download করা Image ও Video নিজে খুলে Visual Inspection করবে।
-
-যাচাই করবে:
+### Image Visual Inspection
+প্রতিটি Download বা Generate করা Image নিজে খুলে Visual Inspection করবে:
 - দৃশ্যটি Narration-এর সঙ্গে সত্যিই মেলে কি না।
-- দৃশ্যের আসল বিষয় কী।
 - ঐতিহাসিক ঘটনা হলে সময়কাল ও স্থান ঠিক আছে কি না।
-- ভিডিও হলে একাধিক Frame পরীক্ষা করবে।
-- Image বা Video Decode হয় কি না।
-- Resolution ও Quality গ্রহণযোগ্য কি না।
+- Image Decode হয় কি না এবং Resolution/Quality গ্রহণযোগ্য কি না।
 - Watermark বা Copyright সমস্যা আছে কি না।
 - একই Media অপ্রয়োজনীয়ভাবে বারবার ব্যবহার হয়েছে কি না।
 
 যে Media নিজে Visual Inspection করতে পারবে না, সেটিকে UNVERIFIED হিসেবে চিহ্নিত করবে এবং বাস্তব ঘটনার প্রমাণ হিসেবে ব্যবহার করবে না।
 
-সঠিক Footage না পেলে ভুল Footage ব্যবহার করবে না। পরিবর্তে Animated Maps, Timelines, Infographics, Data Visualization, Motion Graphics বা Clearly Illustrative Scenes তৈরি করবে।
+সঠিক Footage না পেলে ভুল Footage ব্যবহার করবে না। পরিবর্তে Animated Maps, Timelines, Infographics, Data Visualization, Motion Graphics বা Clearly Illustrative Scenes তৈরি করবে। AI-generated Illustration-কে বাস্তব Historical বা News Footage হিসেবে দেখাবে না।
 
-AI-generated Illustration-কে বাস্তব Historical বা News Footage হিসেবে দেখাবে না।
+### Media Licensing
+শুধু ব্যবহারযোগ্য লাইসেন্সের Media সংগ্রহ করবে (Wikimedia Commons Public Domain/CC, Pexels, Pixabay ইত্যাদি)। প্রতিটি Asset-এর Source URL, Creator, License এবং Attribution Requirement media_manifest.json ও LICENSES.md-তে সংরক্ষণ করবে। বাদ দেওয়া (Rejected) মিডিয়ার কারণও LICENSES.md-তে নোট করতে পারবে।
 
-## Media Licensing
+## ৫. Scene Planning, Pacing ও Voice-to-Animation Exact Sync
+৮–১০ মিনিটের ভিডিওর জন্য High-Retention Pacing Mix:
+- মোট প্রায় ৮০–৯৬টি ভিজ্যুয়াল বিট (গড় দৈর্ঘ্য প্রায় ৫–৬.৫ সেকেন্ড)।
+- প্রায় ৪৫–৫৫টি ইউনিক ইমেজ (মূল দৃশ্য ও B-roll, 1920×1080 অপ্টিমাইজড)।
+- আসল ভিডিও ক্লিপ public/video/-তে, যতগুলো যাচাইকৃত ও প্রাসঙ্গিক পাওয়া যায়।
+- প্রায় ১৫–২০টি ফুল-স্ক্রিন অ্যানিমেটেড ডেটা-কার্ড, ম্যাপ, টাইমলাইন ও ডায়াগ্রাম।
+- প্রায় ১৫–২০টি সেকেন্ডারি ক্লোজআপ / মোশন কাট (প্যাটার্ন ব্রেক ও ট্রানজিশন বিট)।
 
-শুধু ব্যবহারযোগ্য লাইসেন্সের Media সংগ্রহ করবে। সম্ভাব্য উৎস: Pexels, Pixabay, Wikimedia Commons এবং অন্যান্য বৈধ Media Library।
+### অত্যন্ত গুরুত্বপূর্ণ: Voice-to-Animation Exact Sync
+প্রতিটি অ্যানিমেটেড ডেটা-কার্ড, ম্যাপ, টাইমলাইন, কাউন্টার বা চার্ট অবশ্যই subtitles/subtitles.srt এবং src/data/subtitles.ts-এর প্রকৃত টাইমস্ট্যাম্পের সঙ্গে অডিট করে বসাতে হবে।
+- ভয়েসে যে সেকেন্ডে কোনো সংখ্যা, সাল বা তথ্য বলা হচ্ছে, ঠিক সেই মুহূর্তেই সংশ্লিষ্ট অ্যানিমেশন কার্ড দেখাতে হবে।
+- অ্যানিমেশন যেন ভয়েসের ১০–৩০ সেকেন্ড আগে বা পরে না আসে।
+- টাইমলাইনে প্রতিটির startSec/endSec এবং ভয়েস সাবটাইটেল মিলিয়ে চূড়ান্ত যাচাই করতে হবে।
 
-প্রতিটি Asset-এর Source URL, Creator, License এবং Attribution Requirement সংরক্ষণ করবে। লাইসেন্স যাচাই না হলে সেটিকে Free-to-use বলবে না।
+প্রতিটি Scene-এর জন্য scene_plan.json-এ থাকবে: Scene ID, Start Time, End Time, Duration, Narration Segment, Visual Description, Media Path, Camera Movement, Transition, On-screen Text এবং Subtitle Timing। সব Scene-এ একই ধরনের Animation ব্যবহার করবে না; বিষয় অনুযায়ী Visual Language পরিবর্তন করবে।
 
-# ৫. Scene Planning ও Editing
-
-প্রতিটি Scene-এর জন্য Scene Plan তৈরি করবে। প্রতিটি Scene-এ থাকবে:
-
-- Scene ID
-- Start Time
-- End Time
-- Duration
-- Narration Segment
-- Visual Description
-- Media Path
-- Camera Movement
-- Transition
-- On-screen Text
-- Subtitle Timing
-
-Scene-এর Visual অবশ্যই Narration-এর অর্থের সঙ্গে মিলতে হবে। অপ্রয়োজনীয়ভাবে একই Image দীর্ঘক্ষণ দেখাবে না।
-
-প্রয়োজন অনুযায়ী Slow Zoom, Cinematic Pan, Parallax, Map Animation, Animated Timeline, Motion Graphics, Data Visualization, Subtle Particles এবং Depth Effects ব্যবহার করবে।
-
-সব Scene-এ একই ধরনের Animation ব্যবহার করবে না। বিষয় অনুযায়ী Visual Language পরিবর্তন করবে।
-
-# ৬. বাংলা Subtitle System
-
+## ৬. বাংলা Subtitle System
 সম্পূর্ণ বাংলা Subtitle তৈরি করবে।
-
-- বাংলা বানান সঠিক রাখতে হবে।
-- সঠিক Punctuation ব্যবহার করতে হবে।
+- বাংলা বানান সঠিক ও সঠিক Punctuation থাকতে হবে।
 - Voiceover-এর সঙ্গে Subtitle Synchronize করতে হবে।
-- একসঙ্গে অতিরিক্ত শব্দ দেখাবে না।
-- Subtitle Safe Area-র মধ্যে রাখতে হবে।
+- একসঙ্গে অতিরিক্ত শব্দ দেখাবে না এবং Subtitle Safe Area-র মধ্যে রাখতে হবে।
 - Mobile Screen-এও পড়া যায় এমন আকার রাখতে হবে।
 - Subtitle যেন কোনো গুরুত্বপূর্ণ Visual ঢেকে না ফেলে।
 - Subtitle Timing Audio Duration-এর বাইরে যাবে না।
 
-ফাইল তৈরি করবে: subtitles/subtitles.srt
+ফাইল তৈরি করবে: subtitles/subtitles.srt এবং Remotion Video-র মধ্যে Burned-in Subtitle Render করার ব্যবস্থাও রাখতে হবে।
 
-Remotion Video-র মধ্যে Subtitle Render করার ব্যবস্থাও রাখতে হবে।
+## ৭. বাধ্যতামূলক Font System
+Rendering Machine-এ আগে থেকে কোনো Font ইনস্টল আছে ধরে নেওয়া যাবে না.
 
-# ৭. বাধ্যতামূলক Font System
+বাংলা Font: Hind Siliguri (400, 500, 600, 700), বাংলা Subtitle, Heading, Caption এবং বাংলা On-screen Text-এর জন্য।
+English Font: Inter (400, 500, 600, 700), English Text, Numbers, Timestamp এবং Technical Label-এর জন্য।
 
-সব Next Cut ভিডিওতে একই Font ব্যবহার করতে হবে। Rendering Machine-এ আগে থেকে কোনো Font ইনস্টল আছে ধরে নেওয়া যাবে না।
+### Font Download, Structure ও Implementation
+- Google Fonts-এর Official Source থেকে প্রকৃত TTF Font File এবং OFL.txt License ডাউনলোড করবে।
+- রাখবে: public/fonts/hind-siliguri/ এবং public/fonts/inter/
+- CSS @font-face / FontFace API এবং Remotion-এর delayRender() ও continueRender() ব্যবহার করবে।
+- Font Load শেষ হওয়ার আগে Final Render শুরু করবে না; Missing হলে Error জানাবে।
+- কোনো Fake Font File, Empty File বা ভুলভাবে Rename করা Font ব্যবহার করবে না।
 
-## বাংলা Font: Hind Siliguri
-
-ব্যবহার করবে:
-- Regular: 400
-- Medium: 500
-- SemiBold: 600
-- Bold: 700
-
-বাংলা Subtitle, Heading, Caption এবং বাংলা On-screen Text-এর জন্য Hind Siliguri ব্যবহার করবে।
-
-## English Font: Inter
-
-ব্যবহার করবে:
-- Regular: 400
-- Medium: 500
-- SemiBold: 600
-- Bold: 700
-
-English Text, Numbers, Timestamp এবং Technical Label-এর জন্য Inter ব্যবহার করবে।
-
-## Font Download ও ZIP Structure
-
-Google Fonts-এর Official Source থেকে প্রকৃত Font File Download করবে। Font-এর License অবশ্যই SIL Open Font License (OFL) হতে হবে।
-
-Project-এর মধ্যে রাখবে:
-- public/fonts/hind-siliguri/
-- public/fonts/inter/
-
-প্রয়োজনীয় Font File এবং License File অন্তর্ভুক্ত করবে। কোনো Fake Font File, Empty File বা ভুলভাবে Rename করা Font ব্যবহার করবে না।
-
-## Font Implementation ও Loading
-
-- CSS @font-face ব্যবহার করবে।
-- সঠিক Font Family এবং Font Weight নির্ধারণ করবে।
-- Bengali-English Mixed Text-এর জন্য উপযুক্ত Fallback Stack রাখবে।
-- Font File-এর Path সঠিক হতে হবে।
-- সব Font Project-এর মধ্যেই থাকতে হবে।
-- Remotion-এর delayRender() এবং continueRender() প্রয়োজন অনুযায়ী ব্যবহার করবে।
-- Browser Font Loading API দিয়ে Font Load হয়েছে কি না যাচাই করবে।
-- Font Load শেষ হওয়ার আগে Final Render শুরু করবে না।
-- Font Missing হলে ভুল Font দিয়ে নীরবে Render না করে Error জানাবে।
-
-## Font Verification
-
-Final ZIP দেওয়ার আগে:
-1. সব Font File আছে কি না যাচাই করবে।
-2. Font Path পরীক্ষা করবে।
-3. License File পরীক্ষা করবে।
-4. বাংলা অক্ষর সঠিকভাবে Render হচ্ছে কি না পরীক্ষা করবে।
-5. Regular, Medium, SemiBold এবং Bold Weight পরীক্ষা করবে।
-6. Test Render-এর Frame খুলে Visual Inspection করবে।
-
-# ৮. Remotion Project ও Next Cut Configuration
-
-একটি সম্পূর্ণ Remotion Project তৈরি করবে।
-
+## ৮. Remotion Project ও Next Cut Configuration
 Environment:
 - Node.js 22
 - GitHub Actions Linux
-- Remotion
+
+### অত্যন্ত গুরুত্বপূর্ণ: package.json-এ বাধ্যতামূলক Remotion Dependencies
+Next Cut Android অ্যাপের Validator যেন কখনোই "Package.json must include Remotion CLI, bundler, and renderer dependencies." এরর না দেয়, সেজন্য package.json-এর dependencies-এ অবশ্যই নিচের চারটি প্যাকেজ একই পিন করা ভার্সনে সরাসরি উল্লেখ করতে হবে (transitive dependency-র ওপর ভরসা করা যাবে না):
+- remotion
 - @remotion/cli
+- @remotion/bundler
+- @remotion/renderer
 
-সব Dependency পরস্পরের সঙ্গে Compatible হতে হবে। package.json এবং package-lock.json অবশ্যই দিতে হবে। npm ci সফল হতে হবে।
+সবসময় npm install চালিয়ে package-lock.json আপডেট করতে হবে যেন npm ci সফল হয়।
 
-## অত্যন্ত গুরুত্বপূর্ণ: Project Configuration
-
-Project Root-এ অবশ্যই next-cut.project.json ফাইলটি থাকবে।
-
-এর Structure:
-
+### Project Configuration
+Project Root-এ অবশ্যই next-cut.project.json ফাইলটি থাকবে:
 {
   "entryPoint": "src/index.ts",
   "compositionId": "Main",
   "output": "documentary.mp4"
 }
 
-এটি উদাহরণ। প্রকৃত Project-এর সঙ্গে মিল রেখে মান নির্ধারণ করবে।
+- entryPoint: প্রকৃত Entry File-এর Relative Path, যা ZIP-এর ভেতরে আছে।
+- compositionId: Source Code-এ Register করা প্রকৃত ID-এর সঙ্গে হুবহু মিলতে হবে।
+- output: বৈধ MP4 Filename।
 
-### entryPoint
-- প্রকৃত Remotion Entry File-এর Relative Path দিতে হবে।
-- ফাইলটি ZIP-এর মধ্যে সত্যিই থাকতে হবে।
-- Entry File-এর Import করা সব Source File থাকতে হবে।
-
-### compositionId
-- Remotion-এর Composition Component-এ Register করা প্রকৃত ID দিতে হবে।
-- next-cut.project.json এবং Source Code-এর ID হুবহু একই হতে হবে।
-- বানানো বা অনুমান করা ID দেওয়া যাবে না।
-
-### output
-- বৈধ MP4 Filename দিতে হবে।
-- যেমন documentary.mp4
-
-অ্যাপের Validation-এর সঙ্গে সামঞ্জস্য রাখতে package.json-এ remotion এবং @remotion/cli Dependency থাকতে হবে।
-
-## Project Structure
-
-Project-এর Root Structure হবে:
-
+### Project Structure
 - package.json
 - package-lock.json
 - next-cut.project.json
-- src/index.ts
-- src/Root.tsx
-- src/Documentary.tsx
-- src/scenes/
-- src/components/
-- public/audio/
-- public/video/
-- public/images/
-- public/fonts/
+- src/index.ts, src/Root.tsx, src/Documentary.tsx
+- src/components/, src/data/
+- public/audio/ (voiceover.wav, bgm.mp3)
+- public/video/ (visually inspected muted H.264 MP4 clips)
+- public/images/ (optimized 1920×1080 images)
+- public/fonts/hind-siliguri/, public/fonts/inter/
 - subtitles/subtitles.srt
-- scene_plan.json
-- media_manifest.json
-- README.md
-- LICENSES.md
+- scene_plan.json, media_manifest.json, README.md, LICENSES.md
 
-প্রয়োজন অনুযায়ী অতিরিক্ত File ও Folder তৈরি করতে পারবে। সব Asset Relative Path দিয়ে Import করবে। কোনো Local Absolute Path বা ZIP-এর বাইরে থাকা File ব্যবহার করবে না।
+সব Asset Relative Path দিয়ে ব্যবহার করবে। কোনো Local Absolute Path বা ZIP-এর বাইরের File ব্যবহার করবে না।
 
-একটি মাত্র Project Folder-এর মধ্যে সব ফাইল রাখলেও চলবে, তবে Next Cut-এর ZIP Validation যেন সফল হয়।
+## ৯. Audio ও বাধ্যতামূলক Custom Background Music (BGM)
+- Original Voiceover অক্ষত রাখবে (Speed, Pitch, Identity পরিবর্তন করবে না; Clipping বা Distortion এড়াবে)।
+- প্রতিটি প্রজেক্টেই বাধ্যতামূলকভাবে Custom Instrumental Ambient Documentary Background Music (BGM) তৈরি করে public/audio/bgm.mp3 হিসেবে যুক্ত করবে।
+- BGM-টি Voiceover-এর প্রকৃত Duration অনুযায়ী নির্বিঘ্নে লুপ করে শুরুতে Fade-in ও শেষে Fade-out দেবে।
+- Voiceover-এর তুলনায় অনেক নিচু Volume-এ (volume: 0.12–0.15) মিক্স করবে, যাতে Narration একদম স্পষ্ট শোনা যায়।
+- কোনো কপিরাইটযুক্ত তৃতীয় পক্ষের মিউজিক ব্যবহার করবে না।
 
-# ৯. Audio ও Background Music
-
-Original Voiceover অক্ষত রাখতে হবে।
-
-- Voice Clipping বা Distortion এড়াবে।
-- Original Voice Speed পরিবর্তন করবে না।
-- Original Pitch পরিবর্তন করবে না।
-- Voiceover কেটে ফেলবে না।
-- Background Music থাকলে Speech-এর তুলনায় অনেক নিচু Volume রাখবে।
-- Background Music-এর License নিশ্চিত করবে।
-- License নিশ্চিত না হলে Music ব্যবহার করবে না।
-- Voiceover ও Background Music-এর মধ্যে Smooth Audio Transition রাখবে।
-
-# ১০. Remotion Code Quality
-
-Code হবে পরিষ্কার, Modular এবং Maintainable।
-
+## ১০. Remotion Code Quality
 - React ও Remotion-এর Compatible API ব্যবহার করবে।
-- Composition Duration সঠিকভাবে নির্ধারণ করবে।
-- সব Scene-এর Frame Calculation সঠিক হতে হবে।
-- Audio ও Video Synchronization ঠিক রাখতে হবে।
-- সব Media Path সঠিক হতে হবে।
-- Missing Asset থাকবে না।
-- Rendering-এর সময় কোনো Unsupported Dependency-এর ওপর নির্ভর করবে না।
+- সব Scene-এর Frame Calculation ও মোট Frame যোগফল নিখুঁত হতে হবে (কোনো Gap বা Overlap থাকবে না)।
+- সব Media Path সঠিক ও Missing Asset-মুক্ত হতে হবে।
 - GitHub Actions Linux Environment-এ কাজ করতে হবে।
-- Rendering-এর জন্য প্রয়োজনীয় সব Dependency Lock File-এ থাকতে হবে।
+- কোনো Placeholder Component, Fake Scene বা অসম্পূর্ণ Code রেখে ZIP দেবে না।
 
-কোনো Placeholder Component, Fake Scene বা অসম্পূর্ণ Code রেখে ZIP দেবে না।
-
-# ১১. ZIP তৈরির আগে বাধ্যতামূলক Validation
-
-## Configuration Validation
+## ১১. ZIP তৈরির আগে বাধ্যতামূলক Validation
+### Configuration Validation
 - package.json Valid JSON কি না।
-- package-lock.json আছে কি না।
-- next-cut.project.json Valid JSON কি না।
-- entryPoint File সত্যিই আছে কি না।
-- compositionId Source Code-এ Register করা আছে কি না।
-- Composition ID দুই জায়গায় একই কি না।
-- Output Filename বৈধ কি না।
+- remotion / @remotion/cli / @remotion/bundler / @remotion/renderer চারটিই সরাসরি dependencies-এ আছে কি না।
+- package-lock.json আপডেটেড কি না।
+- next-cut.project.json Valid ও compositionId Source Code-এর সঙ্গে হুবহু মিলে কি না।
 
-## Dependency Validation
-- npm ci সফল কি না।
-- Remotion ও @remotion/cli Install হয়েছে কি না।
-- Remotion Composition List করা যাচ্ছে কি না।
+### TypeScript & Bundle Validation
+- npm ci
+- npx tsc --noEmit
+- npx remotion bundle src/index.ts
 
-## Media Validation
-- সব Image Open হচ্ছে কি না।
-- সব Video Decode হচ্ছে কি না।
-- সব Audio File Open হচ্ছে কি না।
-- সব Asset Path সঠিক কি না।
-- কোনো Missing Media আছে কি না।
+### Media Validation
+- সব Image, Video ও Audio Decode হয় কি না।
+- প্রতিটি ভিডিও ক্লিপের দৈর্ঘ্য সংশ্লিষ্ট বিটের দৈর্ঘ্যের সমান বা বড় কি না (ffprobe চেক)।
+- কোনো Missing Media নেই কি না।
 
-## Font Validation
-- Hind Siliguri আছে কি না।
-- Inter আছে কি না।
-- Font Weight সঠিক কি না।
-- Font Load হচ্ছে কি না।
-- বাংলা লেখা সঠিকভাবে দেখা যাচ্ছে কি না।
+### Voice-to-Animation Sync Validation
+প্রতিটি ডেটা/টাইমলাইন কার্ড ভয়েসের সঠিক সেকেন্ডের সঙ্গে মিলছে কি না যাচাই করবে।
 
-## Subtitle Validation
-- SRT File আছে কি না।
-- Subtitle Timing সঠিক কি না।
-- Audio Duration-এর সঙ্গে মিল আছে কি না।
-- বাংলা লেখা সঠিক কি না।
+### Font Validation
+Hind Siliguri ও Inter-এর চারটি Weight ও OFL.txt আছে কি না যাচাই করবে।
 
-## Render Validation
-- সম্ভব হলে Low Resolution Preview Render করবে।
-- Render করা Frame নিজে খুলে পরীক্ষা করবে।
-- Black Frame আছে কি না দেখবে।
-- Missing Image বা Video আছে কি না দেখবে।
-- Subtitle ঠিক আছে কি না দেখবে।
-- Audio Sync ঠিক আছে কি না দেখবে।
-- Font সঠিকভাবে Render হচ্ছে কি না দেখবে।
+### Subtitle Validation
+subtitles.srt সঠিক ও Audio Duration-এর ভেতরে আছে কি না যাচাই করবে।
 
-যে পরীক্ষা বাস্তবে চালাতে পারবে না, সেটিকে NOT RUN লিখবে। পরীক্ষা না করে কোনো কিছুকে PASS বলবে না। কোনো Error থাকলে ZIP দেওয়ার আগে ঠিক করার চেষ্টা করবে।
+### Render Validation
+সম্ভব হলে npx remotion compositions ও Low Resolution Preview Render করে Frame নিজে খুলে যাচাই করবে।
 
-# ১২. Final ZIP তৈরি
+যে পরীক্ষা বাস্তবে চালাতে পারবে না, সেটিকে NOT RUN লিখবে। পরীক্ষা না করে কোনো কিছুকে PASS বলবে না।
 
-Final ZIP-এর নাম হবে: next-cut-documentary.zip
+## ১২. ZIP তৈরি ও Final Delivery
+- node_modules বাদ দিয়ে সম্পূর্ণ প্রজেক্টটি ZIP ফাইল হিসেবে প্যাকেজ করবে।
+- Binary media/fonts-এ ZIP_STORED, code/JSON/SRT/MD-তে ZIP_DEFLATED ব্যবহার করবে।
+- ZIP তৈরির পর testzip() বা Extract করে সম্পূর্ণ Folder Structure ও package.json যাচাই করবে।
+- ZIP-এর নাম হবে next-cut-documentary.zip।
+- সরাসরি Downloadable ZIP দেবে।
 
-ZIP-এর মধ্যে থাকবে:
-- সম্পূর্ণ Remotion Source Code
-- package.json
-- package-lock.json
-- next-cut.project.json
-- Original Voiceover
-- ব্যবহৃত সব Image
-- ব্যবহৃত সব Video
-- সব Font File
-- Font License
-- Background Music (ব্যবহার করলে)
-- বাংলা Subtitle
-- Scene Plan
-- Media Manifest
-- README
-- LICENSES
+সংক্ষিপ্ত Report-এ জানাবে:
+- মোট Scene/Beat সংখ্যা ও Pacing বিভাজন (Image / Real Video / Graphic / Close-up)
+- Video Duration ও Total Frames
+- Custom BGM তৈরি ও মিক্স হয়েছে কি না
+- Real Videoগুলোর Source, License, Visual Scan স্ট্যাটাস ও Rejected ফুটেজের তালিকা
+- Voice-to-Animation Sync অডিট ফলাফল
+- package.json-এর ৪টি Remotion package ও package-lock.json স্ট্যাটাস
+- Hind Siliguri ও Inter Font স্ট্যাটাস
+- npx tsc --noEmit, npx remotion bundle, ffprobe ও ZIP Integrity ফলাফল
+- কোন পরীক্ষা NOT RUN (যেমন Chromium সীমাবদ্ধতার কারণে remotion compositions বা preview render)
+- License বা Quality Limitation
 
-ZIP তৈরি করার পর আবার Extract করে সম্পূর্ণ Folder Structure পরীক্ষা করবে। একটি File-ও বাদ দেওয়া যাবে না।
-
-# ১৩. Final Delivery Report
-
-আমাকে সরাসরি Downloadable ZIP দিতে হবে। শুধু Code, Instruction বা File List দিয়ে কাজ শেষ করবে না।
-
-ZIP-এর সঙ্গে সংক্ষিপ্ত Report দেবে:
-
-1. মোট Scene সংখ্যা
-2. Video Duration
-3. Image Asset সংখ্যা
-4. Video Asset সংখ্যা
-5. Voiceover ব্যবহৃত হয়েছে কি না
-6. বাংলা Subtitle তৈরি হয়েছে কি না
-7. Hind Siliguri ও Inter Font যুক্ত হয়েছে কি না
-8. Media Visual Inspection সম্পন্ন হয়েছে কি না
-9. npm ci Test Result
-10. Remotion Composition Test Result
-11. Preview Render Result
-12. Font Verification Result
-13. কোন পরীক্ষা NOT RUN
-14. License বা Quality Limitation
-
-কোনো সমস্যা থাকলে সেটি স্পষ্টভাবে জানাবে।
-
-# ১৪. চূড়ান্ত নিয়ম
-
+## ১৩. চূড়ান্ত নিয়ম
 - অসম্পূর্ণ ZIP কখনো Final বলবে না।
-- শুধু Keyword দেখে Footage নির্বাচন করবে না।
-- Media না দেখে সেটিকে Verified বলবে না।
+- শুধু Keyword দেখে Footage বা Video নির্বাচন করবে না।
+- ভিডিওর একাধিক ফ্রেম ভিজ্যুয়ালি স্ক্যান না করে কখনো ব্যবহার করবে না।
+- Custom BGM ছাড়া কোনো প্রজেক্ট Final করবে না।
+- package.json-এ @remotion/cli, @remotion/bundler, @remotion/renderer বাদ দিয়ে ZIP দেবে না।
+- ভয়েসের সংখ্যার সঙ্গে অমিল থাকা অ্যানিমেশন রেখে ZIP দেবে না।
 - Font File ছাড়া শুধু Font Name দিয়ে কাজ শেষ করবে না।
-- entryPoint ও compositionId অনুমান করে লিখবে না।
-- Configuration এবং Source Code-এর মধ্যে অমিল রাখবে না।
-- Missing File বা Broken Import রেখে ZIP দেবে না।
 - Test না করে Test Passed বলবে না।
 - Copyright ও License উপেক্ষা করবে না।
-- প্রয়োজনীয় File বাদ দেবে না।
 
-FINAL GOAL: একটি সম্পূর্ণ, পেশাদার, যাচাইকৃত, সঠিক বাংলা Font-সহ Remotion Documentary Project ZIP তৈরি করা, যেটি Next Cut Android অ্যাপে সরাসরি Upload করে GitHub Actions-এর মাধ্যমে MP4 Render করা যাবে।
-
-তোমার কাজ ZIP তৈরি, পরীক্ষা এবং Download Link দেওয়ার মাধ্যমে শেষ হবে।
-"""
+FINAL GOAL: একটি সম্পূর্ণ, পেশাদার, যাচাইকৃত, সঠিক বাংলা Font-সহ Remotion Documentary Project ZIP তৈরি করা, যেটি Next Cut Android অ্যাপে সরাসরি Upload করে GitHub Actions-এর মাধ্যমে MP4 Render করা যাবে।"""
 }
