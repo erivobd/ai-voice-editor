@@ -154,6 +154,7 @@ private fun NextCutApp(context: Context, onDownloadUpdate: (AppReleaseUpdate) ->
     val scope = rememberCoroutineScope()
     var authReady by remember { mutableStateOf(false) }
     var authConfigured by remember { mutableStateOf(false) }
+    var authActionBusy by remember { mutableStateOf(false) }
     var authUser by remember { mutableStateOf<com.google.firebase.auth.FirebaseUser?>(null) }
     var authRefreshKey by remember { mutableIntStateOf(0) }
     LaunchedEffect(authRefreshKey) {
@@ -337,44 +338,59 @@ private fun NextCutApp(context: Context, onDownloadUpdate: (AppReleaseUpdate) ->
             EmailAuthScreen(
                 configured = authReady && authConfigured,
                 userEmail = authUser?.email,
-                busy = !authReady,
+                busy = !authReady || authActionBusy,
                 onRetryConfig = { authReady = false; authRefreshKey++ },
                 onRegister = { email, password ->
                     scope.launch {
-                        runCatching { NextCutEmailAuth.register(context, email, password) }
-                            .onSuccess { authUser = it }
-                            .onFailure { Toast.makeText(context, it.message ?: "Account creation failed.", Toast.LENGTH_LONG).show() }
+                        authActionBusy = true
+                        try {
+                            runCatching { NextCutEmailAuth.register(context, email, password) }
+                                .onSuccess { authUser = it }
+                                .onFailure { Toast.makeText(context, it.message ?: "Account creation failed.", Toast.LENGTH_LONG).show() }
+                        } finally { authActionBusy = false }
                     }
                 },
                 onSignIn = { email, password ->
                     scope.launch {
-                        runCatching { NextCutEmailAuth.signIn(context, email, password) }
-                            .onSuccess { authUser = it }
-                            .onFailure {
-                                authUser = NextCutEmailAuth.currentUser()
-                                Toast.makeText(context, it.message ?: "Sign-in failed.", Toast.LENGTH_LONG).show()
-                            }
+                        authActionBusy = true
+                        try {
+                            runCatching { NextCutEmailAuth.signIn(context, email, password) }
+                                .onSuccess { authUser = it }
+                                .onFailure {
+                                    authUser = NextCutEmailAuth.currentUser()
+                                    Toast.makeText(context, it.message ?: "Sign-in failed.", Toast.LENGTH_LONG).show()
+                                }
+                        } finally { authActionBusy = false }
                     }
                 },
                 onResendVerification = {
                     scope.launch {
-                        runCatching { NextCutEmailAuth.resendVerification() }
-                            .onSuccess { Toast.makeText(context, "Verification email sent. Check inbox and spam.", Toast.LENGTH_LONG).show() }
-                            .onFailure { Toast.makeText(context, it.message ?: "Could not resend email.", Toast.LENGTH_LONG).show() }
+                        authActionBusy = true
+                        try {
+                            runCatching { NextCutEmailAuth.resendVerification() }
+                                .onSuccess { Toast.makeText(context, "Verification email sent. Check inbox and spam.", Toast.LENGTH_LONG).show() }
+                                .onFailure { Toast.makeText(context, it.message ?: "Could not resend email.", Toast.LENGTH_LONG).show() }
+                        } finally { authActionBusy = false }
                     }
                 },
                 onCheckVerification = {
                     scope.launch {
-                        runCatching { NextCutEmailAuth.refreshCurrentUser() }
-                            .onSuccess { authUser = it; if (it?.isEmailVerified == true) Toast.makeText(context, "Email verified. Welcome to Next Cut!", Toast.LENGTH_LONG).show() }
-                            .onFailure { Toast.makeText(context, it.message ?: "Could not refresh account.", Toast.LENGTH_LONG).show() }
+                        authActionBusy = true
+                        try {
+                            runCatching { NextCutEmailAuth.refreshCurrentUser() }
+                                .onSuccess { authUser = it; if (it?.isEmailVerified == true) Toast.makeText(context, "Email verified. Welcome to Next Cut!", Toast.LENGTH_LONG).show() }
+                                .onFailure { Toast.makeText(context, it.message ?: "Could not refresh account.", Toast.LENGTH_LONG).show() }
+                        } finally { authActionBusy = false }
                     }
                 },
                 onPasswordReset = { email ->
                     scope.launch {
-                        runCatching { NextCutEmailAuth.sendPasswordReset(email) }
-                            .onSuccess { Toast.makeText(context, "Password reset email sent. Check your inbox.", Toast.LENGTH_LONG).show() }
-                            .onFailure { Toast.makeText(context, it.message ?: "Could not send reset email.", Toast.LENGTH_LONG).show() }
+                        authActionBusy = true
+                        try {
+                            runCatching { NextCutEmailAuth.sendPasswordReset(email) }
+                                .onSuccess { Toast.makeText(context, "Password reset email sent. Check your inbox.", Toast.LENGTH_LONG).show() }
+                                .onFailure { Toast.makeText(context, it.message ?: "Could not send reset email.", Toast.LENGTH_LONG).show() }
+                        } finally { authActionBusy = false }
                     }
                 },
                 onSignOut = { NextCutEmailAuth.signOut(); authUser = null }
