@@ -240,6 +240,13 @@ jobs:
           PROJECT_ROOT="$(python3 -c 'import json;print(json.load(open("/tmp/nextcut-project-info"))["projectRoot"])')"
           cd "$PROJECT_ROOT"
           if [ -f package-lock.json ]; then npm ci --no-audit --no-fund; else npm install --no-audit --no-fund; fi
+      - name: Install FFmpeg for final mux
+        if: needs.prepare.result == 'success' && needs.render-chunk.result == 'success'
+        run: |
+          set -euo pipefail
+          sudo apt-get update
+          sudo apt-get install --yes --no-install-recommends ffmpeg
+          ffmpeg -version | head -n 1
       - name: Combine rendered chunks into MP4
         id: combine
         if: needs.prepare.result == 'success' && needs.render-chunk.result == 'success'
