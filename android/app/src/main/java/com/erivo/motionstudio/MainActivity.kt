@@ -1203,15 +1203,18 @@ private fun RenderStatusPage(
     val context = androidx.compose.ui.platform.LocalContext.current
     LaunchedEffect(token, cloudHistoryRefresh) {
         if (token.isNullOrBlank()) return@LaunchedEffect
-        cloudHistoryLoading = true
-        cloudHistoryError = null
-        try {
-            cloudJobs = GitHubRepositoryClient.fetchRecentCloudJobs(token)
-            cloudReleases = GitHubRepositoryClient.fetchRenderReleases(token)
-        } catch (e: Exception) {
-            cloudHistoryError = e.message?.take(180) ?: "Cloud history could not be loaded."
-        } finally {
-            cloudHistoryLoading = false
+        while (true) {
+            cloudHistoryLoading = true
+            cloudHistoryError = null
+            try {
+                cloudJobs = GitHubRepositoryClient.fetchRecentCloudJobs(token)
+                cloudReleases = GitHubRepositoryClient.fetchRenderReleases(token)
+            } catch (e: Exception) {
+                cloudHistoryError = e.message?.take(180) ?: "Cloud history could not be loaded."
+            } finally {
+                cloudHistoryLoading = false
+            }
+            delay(30_000)
         }
     }
     val player = remember(previewUrl) {
