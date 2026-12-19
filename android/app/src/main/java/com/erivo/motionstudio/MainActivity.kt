@@ -152,6 +152,17 @@ class MainActivity : ComponentActivity() {
 @Composable
 private fun NextCutApp(context: Context, onDownloadUpdate: (AppReleaseUpdate) -> Long, onInstallUpdate: (Long) -> Unit) {
     val scope = rememberCoroutineScope()
+    var authReady by remember { mutableStateOf(false) }
+    var authConfigured by remember { mutableStateOf(false) }
+    var authUser by remember { mutableStateOf<com.google.firebase.auth.FirebaseUser?>(null) }
+    var authRefreshKey by remember { mutableIntStateOf(0) }
+    LaunchedEffect(authRefreshKey) {
+        authConfigured = runCatching { NextCutEmailAuth.initialize(context) }.getOrDefault(false)
+        if (authConfigured) {
+            authUser = runCatching { NextCutEmailAuth.refreshCurrentUser() }.getOrNull()
+        }
+        authReady = true
+    }
     val prefs by context.settingsStore.data.collectAsState(initial = null)
     var page by remember { mutableIntStateOf(0) }
     var zipUri by remember { mutableStateOf<Uri?>(null) }
@@ -322,6 +333,53 @@ private fun NextCutApp(context: Context, onDownloadUpdate: (AppReleaseUpdate) ->
 
     MaterialTheme(colorScheme = scheme) {
         CompositionLocalProvider(LocalContentColor provides scheme.onBackground) {
+        if (!authReady || !authConfigured || authUser?.isEmailVerified != true) {
+            EmailAuthScreen(
+                configured = authReady && authConfigured,
+                userEmail = authUser?.email,
+                busy = !authReady,
+                onRetryConfig = { authReady = false; authRefreshKey++ },
+                onRegister = { email, password ->
+                    scope.launch {
+                        runCatching { NextCutEmailAuth.register(context, email, password) }
+                            .onSuccess { authUser = it }
+                            .onFailure { Toast.makeText(context, it.message ?: "Account creation failed.", Toast.LENGTH_LONG).show() }
+                    }
+                },
+                onSignIn = { email, password ->
+                    scope.launch {
+                        runCatching { NextCutEmailAuth.signIn(context, email, password) }
+                            .onSuccess { authUser = it }
+                            .onFailure {
+                                authUser = NextCutEmailAuth.currentUser()
+                                Toast.makeText(context, it.message ?: "Sign-in failed.", Toast.LENGTH_LONG).show()
+                            }
+                    }
+                },
+                onResendVerification = {
+                    scope.launch {
+                        runCatching { NextCutEmailAuth.resendVerification() }
+                            .onSuccess { Toast.makeText(context, "Verification email sent. Check inbox and spam.", Toast.LENGTH_LONG).show() }
+                            .onFailure { Toast.makeText(context, it.message ?: "Could not resend email.", Toast.LENGTH_LONG).show() }
+                    }
+                },
+                onCheckVerification = {
+                    scope.launch {
+                        runCatching { NextCutEmailAuth.refreshCurrentUser() }
+                            .onSuccess { authUser = it; if (it?.isEmailVerified == true) Toast.makeText(context, "Email verified. Welcome to Next Cut!", Toast.LENGTH_LONG).show() }
+                            .onFailure { Toast.makeText(context, it.message ?: "Could not refresh account.", Toast.LENGTH_LONG).show() }
+                    }
+                },
+                onPasswordReset = { email ->
+                    scope.launch {
+                        runCatching { NextCutEmailAuth.sendPasswordReset(email) }
+                            .onSuccess { Toast.makeText(context, "Password reset email sent. Check your inbox.", Toast.LENGTH_LONG).show() }
+                            .onFailure { Toast.makeText(context, it.message ?: "Could not send reset email.", Toast.LENGTH_LONG).show() }
+                    }
+                },
+                onSignOut = { NextCutEmailAuth.signOut(); authUser = null }
+            )
+        } else {
         Box(Modifier.fillMaxSize().background(scheme.background)) {
             Scaffold(
                 containerColor = Color.Transparent,
@@ -584,6 +642,7 @@ private fun NextCutApp(context: Context, onDownloadUpdate: (AppReleaseUpdate) ->
                     }
                 )
             }
+        }
         }
         }
     }
