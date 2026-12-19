@@ -613,7 +613,7 @@ private fun NextCutApp(context: Context, onDownloadUpdate: (AppReleaseUpdate) ->
                             updateProgressDialog = true
                             val downloadId = onDownloadUpdate(release)
                             if (downloadId > 0L) updateDownloadId = downloadId
-                            else updateDownloadStatus = if (english) "Allow app installation, then tap Update now again." else "অ্যাপ ইনস্টল করার অনুমতি দিয়ে আবার Update now চাপো।"
+                            else updateDownloadStatus = if (english) "Update download failed to start. Tap retry." else "আপডেট ডাউনলোড শুরু করা যায়নি। আবার চেষ্টা করো।"
                         }
                     }) {
                             Text(if (english) "Update now" else "এখনই আপডেট")
@@ -649,7 +649,7 @@ private fun NextCutApp(context: Context, onDownloadUpdate: (AppReleaseUpdate) ->
                                 Spacer(Modifier.width(7.dp))
                                 Text(if (english) "Install" else "ইনস্টল")
                             }
-                        } else if (updateDownloadStatus.contains("failed", true) || updateDownloadStatus.contains("ব্যর্থ")) {
+                        } else if (updateDownloadStatus.contains("failed", true) || updateDownloadStatus.contains("ব্যর্থ") || updateDownloadStatus.contains("শুরু করা যায়নি")) {
                             TextButton(onClick = { updateDownloadId = null; updateDownloadProgress = 0; updateDialog = true; updateProgressDialog = false }) {
                                 Text(if (english) "Retry download" else "আবার ডাউনলোড")
                             }
