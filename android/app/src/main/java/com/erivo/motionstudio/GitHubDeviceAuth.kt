@@ -33,7 +33,7 @@ object GitHubDeviceAuth {
     suspend fun requestDeviceCode(): GitHubDeviceCode = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
         val body = FormBody.Builder()
             .add("client_id", BuildConfig.GITHUB_CLIENT_ID)
-            .add("scope", "public_repo")
+            .add("scope", "public_repo workflow")
             .build()
         val request = Request.Builder().url(DEVICE_URL)
             .header("Accept", "application/json").post(body).build()
