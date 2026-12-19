@@ -1285,7 +1285,7 @@ private fun RenderStatusPage(
                             )
                         }
                         val done = job.status == "completed" && job.conclusion == "success"
-                        val activeCloud = job.status == "in_progress" || job.status == "queued"
+                        val activeCloud = job.status in setOf("in_progress", "queued", "pending", "requested", "waiting")
                         Text(if (done) "DONE" else if (activeCloud) "${job.progressPercent}%" else job.conclusion.uppercase(),
                             color = if (done) NextCutPalette.Lime else if (job.status == "completed") Color(0xFFFF8A80) else ElectricBlue,
                             fontSize = 10.sp, fontWeight = FontWeight.Bold)
