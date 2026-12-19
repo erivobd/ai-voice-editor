@@ -26,6 +26,7 @@ import java.util.UUID
 import java.util.zip.ZipInputStream
 
 data class NextCutRenderRun(val id: Long, val number: Int)
+data class NextCutCloudJob(val id: Long, val number: Int, val title: String, val status: String, val conclusion: String, val createdAt: String, val url: String)
 data class NextCutProjectRelease(
     val tag: String,
     val title: String,
@@ -465,6 +466,23 @@ object GitHubRepositoryClient {
             if (pageItems.length() < 100) break
         }
         results.sortedByDescending { it.tag.removePrefix("render-").toLongOrNull() ?: 0L }
+    }
+
+    suspend fun fetchRecentCloudJobs(token: String): List<NextCutCloudJob> = withContext(Dispatchers.IO) {
+        val response = executeJson(token, "GET", "$API/repos/$OWNER/$REPO/actions/workflows/next-cut-github-render.yml/runs?per_page=30")
+        val runs = response.optJSONArray("workflow_runs") ?: org.json.JSONArray()
+        (0 until runs.length()).mapNotNull { index ->
+            val item = runs.optJSONObject(index) ?: return@mapNotNull null
+            NextCutCloudJob(
+                id = item.optLong("id"),
+                number = item.optInt("run_number"),
+                title = item.optString("display_title").ifBlank { "Next Cut Render #${item.optInt("run_number")}" },
+                status = item.optString("status", "queued"),
+                conclusion = item.optString("conclusion"),
+                createdAt = item.optString("created_at"),
+                url = item.optString("html_url")
+            )
+        }
     }
 
     suspend fun waitForRender(token: String, submittedJob: String, onStatus: (String) -> Unit): NextCutRenderRun =
