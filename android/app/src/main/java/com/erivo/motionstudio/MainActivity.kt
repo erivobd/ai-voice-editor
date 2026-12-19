@@ -1262,12 +1262,30 @@ private fun RenderStatusPage(
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Column(Modifier.weight(1f)) {
                             Text(job.title, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                            Text(job.createdAt.take(16).replace("T", " ") + " · " + if (job.status == "completed") job.conclusion else job.status,
-                                color = NextCutPalette.TextSecondary, fontSize = 10.sp)
+                                Text(
+                                job.message.ifBlank { job.createdAt.take(16).replace("T", " ") + " · " + if (job.status == "completed") job.conclusion else job.status },
+                                color = NextCutPalette.TextSecondary, fontSize = 10.sp, maxLines = 2, overflow = TextOverflow.Ellipsis
+                            )
                         }
                         val done = job.status == "completed" && job.conclusion == "success"
+                        val activeCloud = job.status == "in_progress" || job.status == "queued"
+                        Text(if (done) "DONE" else if (activeCloud) "${job.progressPercent}%" else job.conclusion.uppercase(),
+                            color = if (done) NextCutPalette.Lime else if (job.status == "completed") Color(0xFFFF8A80) else ElectricBlue,
+                            fontSize = 10.sp, fontWeight = FontWeight.Bold)
                         Icon(if (done) Icons.Rounded.CheckCircle else if (job.status == "completed") Icons.Rounded.ErrorOutline else Icons.Rounded.CloudSync,
                             null, tint = if (done) NextCutPalette.Lime else ElectricBlue, modifier = Modifier.size(21.dp))
+                    }
+                    if (activeCloud) {
+                        LinearProgressIndicator(
+                            progress = { job.progressPercent.coerceIn(0, 100) / 100f },
+                            modifier = Modifier.fillMaxWidth().padding(top = 7.dp).height(5.dp).clip(CircleShape),
+                            color = NextCutPalette.Lime, trackColor = NextCutPalette.Border
+                        )
+                        val runnerCount = runCatching { org.json.JSONArray(job.runnersJson).length() }.getOrDefault(0)
+                        if (runnerCount > 0) Text(
+                            if (english) "$runnerCount runner reports received · ${job.phase}" else "$runnerCountটি Runner-এর তথ্য পাওয়া গেছে · ${job.phase}",
+                            color = NextCutPalette.TextMuted, fontSize = 9.sp
+                        )
                     }
                 }
             }
@@ -1302,7 +1320,8 @@ private fun RenderStatusPage(
             }
         }
 
-            Text(if (english) "Saved by Android WorkManager. Your status remains after reopening the app." else "Android WorkManager-এ স্ট্যাটাস সংরক্ষিত থাকে। অ্যাপ বন্ধ করে আবার খুললেও এখানে দেখা যাবে।", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 12.sp, lineHeight = 18.sp)
+        item {
+            Text(if (english) "Cloud status is restored from GitHub when you reopen Next Cut. Local upload progress is kept by Android WorkManager." else "Next Cut আবার খুললে GitHub থেকে ক্লাউড স্ট্যাটাস ফিরে আসবে। ফোনের আপলোড অগ্রগতি Android WorkManager সংরক্ষণ করে।", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 12.sp, lineHeight = 18.sp)
         }
         if (renderPhase == "Uploading" || (uploadProgress == 100 && renderPhase == "Preparing project")) item {
             val uploadedLabel = String.format(java.util.Locale.US, "%.1f", uploadedBytes / (1024.0 * 1024.0))
