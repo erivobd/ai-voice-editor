@@ -32,6 +32,14 @@ class NextCutRenderWorker(
         const val KEY_PARALLEL_JOBS = "parallel_jobs"
         private const val CHANNEL_ID = "nextcut_render_v2"
         private const val NOTIFICATION_ID = 7401
+
+        fun clearSavedJob(context: Context, uri: Uri) {
+            val uriKey = java.security.MessageDigest.getInstance("SHA-256")
+                .digest(uri.toString().toByteArray(Charsets.UTF_8))
+                .joinToString("") { "%02x".format(it) }
+            context.getSharedPreferences("nextcut_cloud_jobs", Context.MODE_PRIVATE)
+                .edit().remove("submitted_job_$uriKey").apply()
+        }
     }
 
     override suspend fun doWork(): Result {
@@ -87,7 +95,7 @@ class NextCutRenderWorker(
                     val amount = if (total > 0L) "${formatMb(uploaded)} / ${formatMb(total)} MB" else "${formatMb(uploaded)} MB uploaded"
                     val detail = if (percent >= 0) "ZIP upload · $percent% · $amount" else "ZIP upload · $amount"
                     runBlocking {
-                        publishState(0, detail, "Uploading", percent, uploaded, total)
+                        publishState(0, detail, "Uploading", percent, uploaded, total, activeJobId)
                         setForeground(foregroundInfo(detail, percent.coerceAtLeast(0), false))
                     }
                     lastProgressAt = now
@@ -112,10 +120,10 @@ class NextCutRenderWorker(
                         val phase = parts.getOrNull(2).orEmpty()
                         val detail = parts.getOrNull(3).orEmpty()
                         val runnerProgress = parts.getOrNull(4).orEmpty()
-                        publishState(percent, detail.ifBlank { phase }, phase, runnerProgress = runnerProgress)
+                        publishState(percent, detail.ifBlank { phase }, phase, jobId = activeJobId, runnerProgress = runnerProgress)
                         setForeground(foregroundInfo("$phase · $detail", percent, false))
                     } else {
-                        publishState(0, message, "Queued")
+                        publishState(0, message, "Queued", jobId = activeJobId)
                         setForeground(foregroundInfo(message, 0, false))
                     }
                 }
