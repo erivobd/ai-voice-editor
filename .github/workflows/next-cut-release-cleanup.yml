@@ -14,7 +14,7 @@ concurrency:
 
 jobs:
   delete-expired-render-releases:
-    name: Delete temporary source releases older than 24 hours
+    name: Delete temporary source and rendered-video releases older than 24 hours
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
@@ -52,7 +52,7 @@ jobs:
 
               for (const release of releases) {
                 const tag = String(release.tag_name || "");
-                if (!tag.startsWith("src-") || release.draft) continue;
+                if ((!tag.startsWith("src-") && !tag.startsWith("render-")) || release.draft) continue;
 
                 const publishedAt = Date.parse(release.published_at || release.created_at || "");
                 if (!Number.isFinite(publishedAt) || publishedAt > cutoff) continue;
