@@ -5,11 +5,17 @@ import android.net.Uri
 import android.provider.OpenableColumns
 import android.util.Base64
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
 import okhttp3.Request
+import okhttp3.RequestBody
+import okhttp3.MediaType
+import okio.BufferedSink
 import okhttp3.RequestBody.Companion.toRequestBody
 import org.json.JSONObject
 import java.io.BufferedInputStream
@@ -19,14 +25,27 @@ import java.security.MessageDigest
 import java.util.UUID
 import java.util.zip.ZipInputStream
 
-data class NextCutRenderRun(val id: Long, val number: Int)
+data class NextCutRenderRun(val id: Long, val number: Int, val tag: String = "render-$number")
+data class NextCutCloudJob(val id: Long, val number: Int, val title: String, val status: String, val conclusion: String, val createdAt: String, val url: String, val progressPercent: Int = 0, val phase: String = "", val message: String = "", val runnersJson: String = "")
+data class NextCutProjectRelease(
+    val tag: String,
+    val title: String,
+    val publishedAt: String,
+    val videoUrl: String,
+    val thumbnailUrl: String?,
+    val sizeBytes: Long
+)
 
 object GitHubRepositoryClient {
     private const val OWNER = "erivobd"
     private const val REPO = "ai-voice-editor"
     private const val API = "https://api.github.com"
-    private const val CHUNK_SIZE = 4 * 1024 * 1024
-    private const val MAX_CHUNKS = 120
+    // 8 MiB balances request count, mobile memory and GitHub API request size.
+    // Two concurrent uploads provide throughput without flooding GitHub's API.
+    private const val CHUNK_SIZE = 8 * 1024 * 1024
+    private const val MAX_CHUNKS = 64
+    private const val UPLOAD_PARALLELISM = 2
+    private const val MAX_UPLOAD_BYTES = 500L * 1024L * 1024L
     private val http = OkHttpClient.Builder()
         .connectTimeout(60, java.util.concurrent.TimeUnit.SECONDS)
         // ZIP upload and large MP4 artifact downloads must survive slow mobile networks.
@@ -58,13 +77,19 @@ object GitHubRepositoryClient {
                 http.newCall(req).execute().use { response ->
                     val text = response.body?.string().orEmpty()
                     if (response.isSuccessful) return if (text.isBlank()) JSONObject() else JSONObject(text)
+                    val message = errorMessage(text)
+                    val rateLimited = response.code == 403 &&
+                        (message.contains("rate limit", true) || message.contains("secondary rate", true))
                     val retryable = response.code == 408 || response.code == 429 || response.code in 500..599 ||
-                        (response.code == 403 && (text.contains("timeout", true) || text.contains("secondary rate", true)))
-                    val error = IllegalStateException("GitHub API ${response.code} [$method ${url.substringAfter("/repos/").take(120)}]: ${errorMessage(text)}")
+                        (response.code == 403 && (rateLimited || message.contains("timeout", true)))
+                    val error = IllegalStateException("GitHub API ${response.code} [$method ${url.substringAfter("/repos/").take(120)}]: $message")
                     if (!retryable || attempt == 4) throw error
                     last = error
                     val retryAfter = response.header("Retry-After")?.toLongOrNull()
-                    Thread.sleep(((retryAfter ?: (2L shl attempt)).coerceAtMost(30L)) * 1000L)
+                    val resetAt = response.header("X-RateLimit-Reset")?.toLongOrNull()
+                    val resetWait = resetAt?.let { (it - System.currentTimeMillis() / 1000L + 1L).coerceAtLeast(1L) }
+                    val waitSeconds = (retryAfter ?: if (rateLimited) (resetWait ?: 30L) else (2L shl attempt)).coerceIn(1L, 120L)
+                    Thread.sleep(waitSeconds * 1000L)
                 }
             } catch (e: Exception) {
                 if (e is IllegalStateException && e.message?.startsWith("GitHub API") == true) throw e
@@ -114,177 +139,366 @@ object GitHubRepositoryClient {
         )
     }
 
+    private fun readPrepareMetadata(context: Context, uri: Uri): JSONObject {
+        val found = mutableMapOf<String, ByteArray>()
+        val stream = context.contentResolver.openInputStream(uri) ?: error("Cannot open selected ZIP.")
+        ZipInputStream(BufferedInputStream(stream)).use { zip ->
+            var scannedEntries = 0
+            while (true) {
+                val entry = zip.nextEntry ?: break
+                scannedEntries++
+                if (!entry.isDirectory) {
+                    val name = entry.name.replace('\\', '/')
+                    val base = name.substringAfterLast('/')
+                    // Read the dependency files near the archive root, not the large media payload.
+                    if (found.containsKey("package.json") && base != "package-lock.json") break
+                    if (base in setOf("package.json", "package-lock.json")) {
+                        if (base in found) error("ZIP contains more than one $base; keep one project root.")
+                        val out = java.io.ByteArrayOutputStream()
+                        val buffer = ByteArray(64 * 1024)
+                        while (true) {
+                            val n = zip.read(buffer)
+                            if (n < 0) break
+                            if (out.size() + n > 8 * 1024 * 1024) error("$base is unexpectedly large.")
+                            out.write(buffer, 0, n)
+                        }
+                        found[base] = out.toByteArray()
+                    }
+                }
+                zip.closeEntry()
+                if (found.containsKey("package.json") && found.containsKey("package-lock.json")) break
+                if (scannedEntries >= 8 && found.containsKey("package.json")) break
+            }
+        }
+        val packageBytes = found["package.json"] ?: error("ZIP must contain package.json.")
+        val packageJson = JSONObject(String(packageBytes, Charsets.UTF_8))
+        val deps = JSONObject().apply {
+            val d = packageJson.optJSONObject("dependencies")
+            val dev = packageJson.optJSONObject("devDependencies")
+            if (d != null) for (key in d.keys()) put(key, d.get(key))
+            if (dev != null) for (key in dev.keys()) put(key, dev.get(key))
+        }
+        if (!deps.has("remotion") || !deps.has("@remotion/cli") || !deps.has("@remotion/bundler") || !deps.has("@remotion/renderer")) {
+            error("package.json must include Remotion CLI, bundler, and renderer dependencies.")
+        }
+        return JSONObject()
+            .put("schemaVersion", 1)
+            .put("packageJson", Base64.encodeToString(packageBytes, Base64.NO_WRAP))
+            .put("packageLock", found["package-lock.json"]?.let { Base64.encodeToString(it, Base64.NO_WRAP) } ?: JSONObject.NULL)
+            .put("hasLockfile", found.containsKey("package-lock.json"))
+            .put("createdAt", System.currentTimeMillis())
+    }
+
+
+    private fun createSourceRelease(token: String, tag: String, metadata: JSONObject): JSONObject {
+        val payload = JSONObject()
+            .put("tag_name", tag)
+            .put("name", "Next Cut source $tag")
+            .put("body", metadata.toString())
+            .put("draft", false)
+            .put("prerelease", true)
+        return executeJson(token, "POST", "$API/repos/$OWNER/$REPO/releases", payload)
+    }
+
+    private fun uploadReleaseAsset(
+        token: String,
+        uploadUrlTemplate: String,
+        fileName: String,
+        file: File,
+        onProgress: (Long, Long) -> Unit
+    ): JSONObject {
+        val uploadUrl = uploadUrlTemplate.substringBefore("{") +
+            "?name=" + java.net.URLEncoder.encode(fileName, "UTF-8")
+        val mediaType = "application/zip".toMediaType()
+        val body = object : RequestBody() {
+            override fun contentType() = mediaType
+            override fun contentLength() = file.length()
+            override fun writeTo(sink: BufferedSink) {
+                var sent = 0L
+                file.inputStream().buffered(256 * 1024).use { input ->
+                    val buffer = ByteArray(256 * 1024)
+                    while (true) {
+                        val count = input.read(buffer)
+                        if (count < 0) break
+                        sink.write(buffer, 0, count)
+                        sent += count
+                        onProgress(sent, file.length())
+                    }
+                }
+            }
+        }
+        val request = Request.Builder()
+            .url(uploadUrl)
+            .header("Authorization", "Bearer $token")
+            .header("Accept", "application/vnd.github+json")
+            .header("X-GitHub-Api-Version", "2022-11-28")
+            .header("User-Agent", "NextCut-Android")
+            .post(body)
+            .build()
+        http.newCall(request).execute().use { response ->
+            val text = response.body?.string().orEmpty()
+            if (!response.isSuccessful) {
+                throw IllegalStateException("GitHub direct ZIP upload ${response.code}: ${errorMessage(text)}")
+            }
+            return JSONObject(text)
+        }
+    }
+
     suspend fun uploadZip(
         context: Context,
         uri: Uri,
         token: String,
+        originalZipName: String,
+        maxParallel: Int = 5,
+        onJobId: (String) -> Unit,
         onProgress: (Long, Long) -> Unit
     ): String = withContext(Dispatchers.IO) {
-        val jobId = "job-" + UUID.randomUUID().toString().replace("-", "").take(16)
-        val digest = MessageDigest.getInstance("SHA-256")
-        val entries = org.json.JSONArray()
+        val renderId = "job-" + UUID.randomUUID().toString().replace("-", "").take(16)
+        onJobId(renderId)
         val totalSize = try {
             context.contentResolver.query(uri, arrayOf(OpenableColumns.SIZE), null, null, null)?.use { cursor ->
                 if (cursor.moveToFirst() && !cursor.isNull(0)) cursor.getLong(0).takeIf { it > 0L } ?: -1L else -1L
             } ?: -1L
         } catch (_: Exception) { -1L }
-        val input = context.contentResolver.openInputStream(uri) ?: error("Cannot open selected ZIP.")
-        var chunkCount = 0
-        var totalBytes = 0L
-        onProgress(0L, totalSize)
-        input.use { source ->
-            val buffer = ByteArray(CHUNK_SIZE)
-            while (true) {
-                var used = 0
-                while (used < buffer.size) {
-                    val n = source.read(buffer, used, buffer.size - used)
-                    if (n < 0) break
-                    used += n
+        if (totalSize > MAX_UPLOAD_BYTES) error("ZIP exceeds the 500 MiB upload limit.")
+
+        val safeName = originalZipName.substringAfterLast('/').substringAfterLast('\\')
+            .ifBlank { "Project.zip" }.take(180)
+        val metadata = JSONObject()
+            .put("schemaVersion", 1)
+            .put("renderId", renderId)
+            .put("projectName", safeName.substringBeforeLast('.', safeName))
+            .put("sourceZipName", safeName)
+            .put("outputFileName", safeName.substringBeforeLast('.', safeName)
+                .replace(Regex("[^A-Za-z0-9._ -]"), "_").trim().ifBlank { "Project" } + ".mp4")
+            .put("createdAt", System.currentTimeMillis())
+            .put("progress", JSONObject()
+                .put("percent", 2).put("stage", "ZIP আপলোড হচ্ছে")
+                .put("detail", "ফাইল প্রস্তুত করা হচ্ছে").put("status", "uploading")
+                .put("updatedAt", System.currentTimeMillis()))
+        val sourceRelease = createSourceRelease(token, "src-$renderId", metadata)
+        val tempFile = File(context.cacheDir, "nextcut-$renderId.zip")
+        try {
+            onProgress(0L, totalSize)
+            context.contentResolver.openInputStream(uri)?.use { source ->
+                tempFile.outputStream().buffered(256 * 1024).use { target ->
+                    val buffer = ByteArray(256 * 1024)
+                    while (true) {
+                        val n = source.read(buffer)
+                        if (n < 0) break
+                        target.write(buffer, 0, n)
+                    }
                 }
-                if (used == 0) break
-                if (chunkCount >= MAX_CHUNKS) error("ZIP exceeds the 500 MB upload limit.")
-                val bytes = if (used == buffer.size) buffer.copyOf() else buffer.copyOf(used)
-                digest.update(bytes)
-                val filename = "chunk-%03d.part".format(chunkCount)
-                val blobSha = createBlob(token, bytes)
-                totalBytes += used
-                entries.put(JSONObject()
-                    .put("path", ".nextcut/jobs/$jobId/$filename")
+            } ?: error("Cannot open selected ZIP.")
+            if (tempFile.length() <= 0L) error("The selected ZIP is empty.")
+            val asset = uploadReleaseAsset(token, sourceRelease.getString("upload_url"), "project.zip", tempFile) { sent, total ->
+                onProgress(sent, total)
+            }
+            val digest = MessageDigest.getInstance("SHA-256")
+            tempFile.inputStream().buffered(256 * 1024).use { input ->
+                val buffer = ByteArray(256 * 1024)
+                while (true) {
+                    val count = input.read(buffer)
+                    if (count < 0) break
+                    digest.update(buffer, 0, count)
+                }
+            }
+            val sha256 = digest.digest().joinToString("") { "%02x".format(it) }
+            val outputName = metadata.getString("outputFileName")
+            val assetUrl = asset.getString("browser_download_url")
+            val updatedMeta = JSONObject(metadata.toString()).put("sizeBytes", tempFile.length())
+                .put("sha256", sha256)
+                .put("sourceAssetUrl", assetUrl)
+                .put("progress", JSONObject()
+                    .put("percent", 100).put("stage", "আপলোড সম্পন্ন")
+                    .put("detail", "পাঁচটি parallel runner-এ রেন্ডার পাঠানো হচ্ছে")
+                    .put("status", "queued").put("updatedAt", System.currentTimeMillis()))
+            executeJson(token, "PATCH", "$API/repos/$OWNER/$REPO/releases/${sourceRelease.getLong("id")}",
+                JSONObject().put("body", updatedMeta.toString()))
+
+            // Commit only a tiny manifest to main. This preserves the original
+            // public_repo-only push trigger while the ZIP itself stays in a temporary Release.
+            val manifest = JSONObject()
+                .put("schemaVersion", 1)
+                .put("renderId", renderId)
+                .put("sourceZipName", safeName)
+                .put("outputFileName", outputName)
+                .put("uploadMode", "release_asset")
+                .put("sourceAssetUrl", assetUrl)
+                .put("sha256", sha256)
+                .put("createdAt", System.currentTimeMillis())
+            val manifestBlob = createBlob(token, manifest.toString().toByteArray(Charsets.UTF_8))
+            val entries = org.json.JSONArray().put(
+                JSONObject()
+                    .put("path", ".nextcut/jobs/$renderId/job.json")
                     .put("mode", "100644")
                     .put("type", "blob")
-                    .put("sha", blobSha))
-                chunkCount++
-                onProgress(totalBytes, totalSize)
-                if (used < buffer.size) break
-            }
+                    .put("sha", manifestBlob)
+            )
+            val commitSha = commitJob(token, renderId, entries)
+            onProgress(tempFile.length(), totalSize)
+            "$renderId@$commitSha"
+        } catch (error: Exception) {
+            try {
+                val failed = JSONObject(metadata.toString()).put("progress", JSONObject()
+                    .put("percent", 0).put("stage", "আপলোড ব্যর্থ")
+                    .put("detail", error.message ?: "ZIP upload failed")
+                    .put("status", "failed").put("updatedAt", System.currentTimeMillis()))
+                executeJson(token, "PATCH", "$API/repos/$OWNER/$REPO/releases/${sourceRelease.getLong("id")}",
+                    JSONObject().put("body", failed.toString()))
+            } catch (_: Exception) {}
+            throw error
+        } finally {
+            tempFile.delete()
         }
-        if (chunkCount == 0) error("The selected ZIP is empty.")
-        val manifest = JSONObject()
-            .put("schemaVersion", 1)
-            .put("jobId", jobId)
-            .put("chunkCount", chunkCount)
-            .put("sizeBytes", totalBytes)
-            .put("sha256", digest.digest().joinToString("") { "%02x".format(it) })
-            .put("submittedAt", System.currentTimeMillis())
-        val manifestSha = createBlob(token, manifest.toString().toByteArray(Charsets.UTF_8))
-        entries.put(JSONObject()
-            .put("path", ".nextcut/jobs/$jobId/job.json")
-            .put("mode", "100644")
-            .put("type", "blob")
-            .put("sha", manifestSha))
-        val commitSha = commitJob(token, jobId, entries)
-        onProgress(totalBytes, totalSize)
-        "$jobId@$commitSha"
+    }
+
+    suspend fun cancelRenderForJob(token: String, jobId: String): Boolean = withContext(Dispatchers.IO) {
+        repeat(8) { attempt ->
+            val response = executeJson(token, "GET", "$API/repos/$OWNER/$REPO/actions/workflows/next-cut-tathya-render.yml/runs?event=push&branch=main&per_page=100")
+            val runs = response.optJSONArray("workflow_runs")
+            if (runs != null) for (i in 0 until runs.length()) {
+                val item = runs.getJSONObject(i)
+                if (item.optString("display_title").contains(jobId)) {
+                    if (item.optString("status") == "completed") return@withContext true
+                    executeJson(token, "POST", "$API/repos/$OWNER/$REPO/actions/runs/${item.getLong("id")}/cancel")
+                    return@withContext true
+                }
+            }
+            if (attempt < 7) delay(2_000)
+        }
+        false
+    }
+
+    suspend fun fetchRenderReleases(token: String): List<NextCutProjectRelease> = withContext(Dispatchers.IO) {
+        val results = mutableListOf<NextCutProjectRelease>()
+        for (page in 1..20) {
+            val url = "$API/repos/$OWNER/$REPO/releases?per_page=100&page=$page"
+            val req = request(url, token).get().build()
+            val pageItems = http.newCall(req).execute().use { response ->
+                val body = response.body?.string().orEmpty()
+                if (!response.isSuccessful) {
+                    throw IllegalStateException("GitHub releases " + response.code + ": " + errorMessage(body))
+                }
+                org.json.JSONArray(body)
+            }
+            if (pageItems.length() == 0) break
+            for (i in 0 until pageItems.length()) {
+                val release = pageItems.getJSONObject(i)
+                if (release.optBoolean("draft", false)) continue
+                val tag = release.optString("tag_name")
+                if (!tag.startsWith("render-")) continue
+                val assets = release.optJSONArray("assets") ?: continue
+                var video: JSONObject? = null
+                var poster: JSONObject? = null
+                for (j in 0 until assets.length()) {
+                    val asset = assets.getJSONObject(j)
+                    val assetName = asset.optString("name").trim().lowercase()
+                    // The current render workflow publishes next-cut.mp4. Older builds used
+                    // documentary.mp4, so accept both and safely fall back to any MP4 asset.
+                    if (assetName == "next-cut.mp4" || assetName == "documentary.mp4") {
+                        video = asset
+                    } else if (assetName.endsWith(".mp4") && video == null) {
+                        video = asset
+                    }
+                    if (assetName in setOf("documentary-preview.jpg", "thumbnail.jpg", "poster.jpg")) {
+                        poster = asset
+                    }
+                }
+                val videoAsset = video ?: continue
+                results.add(
+                    NextCutProjectRelease(
+                        tag = tag,
+                        title = release.optString("name").ifBlank { "Next Cut " + tag.removePrefix("render-") },
+                        publishedAt = release.optString("published_at").ifBlank { release.optString("created_at") },
+                        videoUrl = videoAsset.optString("browser_download_url"),
+                        thumbnailUrl = poster?.optString("browser_download_url")?.takeIf { it.isNotBlank() },
+                        sizeBytes = videoAsset.optLong("size", 0L)
+                    )
+                )
+            }
+            if (pageItems.length() < 100) break
+        }
+        results.sortedByDescending { it.publishedAt }
+    }
+
+    suspend fun fetchRecentCloudJobs(token: String): List<NextCutCloudJob> = withContext(Dispatchers.IO) {
+        val response = executeJson(token, "GET", "$API/repos/$OWNER/$REPO/actions/workflows/next-cut-tathya-render.yml/runs?branch=main&event=push&per_page=30")
+        val runs = response.optJSONArray("workflow_runs") ?: org.json.JSONArray()
+        var progressReads = 0
+        (0 until runs.length()).mapNotNull { index ->
+            val item = runs.optJSONObject(index) ?: return@mapNotNull null
+            val title = item.optString("display_title").ifBlank { "Next Cut Render #${item.optInt("run_number")}" }
+            val jobId = Regex("job-[a-fA-F0-9]{16}").find(title)?.value
+            // Limit progress-file lookups to protect the GitHub API rate limit.
+            val progress = if (!jobId.isNullOrBlank() && progressReads < 8) {
+                progressReads++
+                readRenderProgress(token, jobId)
+            } else null
+            NextCutCloudJob(
+                id = item.optLong("id"), number = item.optInt("run_number"), title = title,
+                status = item.optString("status", "queued"), conclusion = item.optString("conclusion"),
+                createdAt = item.optString("created_at"), url = item.optString("html_url"),
+                progressPercent = progress?.optInt("percent", 0)?.coerceIn(0,100) ?: 0,
+                phase = progress?.optString("phase").orEmpty(),
+                message = progress?.optString("message").orEmpty(),
+                runnersJson = progress?.optJSONArray("runners")?.toString().orEmpty()
+            )
+        }
     }
 
     suspend fun waitForRender(token: String, submittedJob: String, onStatus: (String) -> Unit): NextCutRenderRun =
         withContext(Dispatchers.IO) {
-            val jobId = submittedJob.substringBefore("@")
-            val commitSha = submittedJob.substringAfter("@")
+            val renderId = submittedJob.substringBefore("@")
             val deadline = System.currentTimeMillis() + 3L * 60 * 60 * 1000
             var run: JSONObject? = null
             while (System.currentTimeMillis() < deadline && run == null) {
-                val response = executeJson(token, "GET", "$API/repos/$OWNER/$REPO/actions/runs?event=push&branch=main&per_page=30")
+                val response = executeJson(token, "GET", "$API/repos/$OWNER/$REPO/actions/workflows/next-cut-tathya-render.yml/runs?event=push&branch=main&per_page=100")
                 val runs = response.optJSONArray("workflow_runs")
                 if (runs != null) for (i in 0 until runs.length()) {
                     val item = runs.getJSONObject(i)
-                    if (item.optString("head_sha") == commitSha) { run = item; break }
+                    if (item.optString("display_title").contains(renderId)) { run = item; break }
                 }
                 if (run == null) {
                     onStatus("GitHub job queued…")
-                    delay(12_000)
+                    delay(8_000)
                 }
             }
-            val found = run ?: error("GitHub did not create a render workflow run.")
+            val found = run ?: error("GitHub did not create a render workflow run for $renderId.")
             val id = found.getLong("id")
-            val number = found.getInt("run_number")
+            val runNumber = found.optInt("run_number")
             while (System.currentTimeMillis() < deadline) {
                 val result = executeJson(token, "GET", "$API/repos/$OWNER/$REPO/actions/runs/$id")
                 val status = result.optString("status")
                 val conclusion = result.optString("conclusion")
-                val progress = readRenderProgress(token, jobId)
+                val progress = readRenderProgress(token, renderId)
                 if (progress != null) {
-                    onStatus("PROGRESS|" + progress.optInt("percent", 0) + "|" + progress.optString("phase") + "|" + progress.optString("message"))
+                    val runners = progress.optJSONArray("runners")?.toString().orEmpty()
+                    onStatus("PROGRESS|${progress.optInt("percent",0)}|${progress.optString("phase")}|${progress.optString("message")}|$runners")
                 } else {
-                    onStatus(when (status) {
-                        "queued" -> "Render queued…"
-                        "in_progress" -> "GitHub render starting…"
-                        "completed" -> "Render $conclusion"
-                        else -> "Render status: $status"
-                    })
+                    onStatus(if (status == "queued") "Render queued…" else "GitHub render starting…")
                 }
                 if (status == "completed") {
                     if (conclusion != "success") error("GitHub render failed: $conclusion. Check the Actions log.")
-                    return@withContext NextCutRenderRun(id, number)
+                    val release = executeJson(token, "GET", "$API/repos/$OWNER/$REPO/releases/tags/render-$renderId")
+                    val assets = release.optJSONArray("assets") ?: org.json.JSONArray()
+                    var hasMp4 = false
+                    for (i in 0 until assets.length()) if (assets.getJSONObject(i).optString("name").endsWith(".mp4", true)) hasMp4 = true
+                    if (!hasMp4) error("Render workflow completed, but the MP4 release asset is missing.")
+                    return@withContext NextCutRenderRun(id, runNumber, "render-$renderId")
                 }
-                delay(15_000)
+                delay(10_000)
             }
             error("Render is taking longer than expected. Check GitHub Actions.")
         }
 
-    private fun readRenderProgress(token: String, jobId: String): JSONObject? {
-        val url = "$API/repos/$OWNER/$REPO/contents/.nextcut/jobs/$jobId/progress.json?ref=main"
+    private fun readRenderProgress(token: String, renderId: String): JSONObject? {
         return try {
-            val req = request(url, token).get().build()
-            http.newCall(req).execute().use { response ->
-                if (!response.isSuccessful) return null
-                val file = JSONObject(response.body?.string().orEmpty())
-                val encoded = file.optString("content").replace("\n", "")
-                if (encoded.isBlank()) null
-                else JSONObject(String(Base64.decode(encoded, Base64.DEFAULT), Charsets.UTF_8))
-            }
+            val file = executeJson(token, "GET", "$API/repos/$OWNER/$REPO/contents/.nextcut/jobs/$renderId/progress.json?ref=main")
+            val encoded = file.optString("content").replace("\\n", "")
+            if (encoded.isBlank()) null
+            else JSONObject(String(Base64.decode(encoded, Base64.DEFAULT), Charsets.UTF_8))
         } catch (_: Exception) { null }
-    }
-
-    suspend fun downloadRenderedMp4(
-        context: Context,
-        token: String,
-        run: NextCutRenderRun,
-        onProgress: (Long, Long) -> Unit
-    ): File = withContext(Dispatchers.IO) {
-        // The workflow always publishes documentary.mp4 under render-{run number}.
-        // Use the predictable public asset URL directly; this avoids an unnecessary
-        // authenticated Releases API lookup after the render has already succeeded.
-        val downloadUrl = "https://github.com/$OWNER/$REPO/releases/download/render-${run.number}/documentary.mp4"
-        val outputDir = File(context.filesDir, "nextcut-preview").apply { mkdirs() }
-        val output = File(outputDir, "NextCut-${run.number}.mp4")
-        val request = Request.Builder()
-            .url(downloadUrl)
-            .header("Accept", "application/octet-stream")
-            .header("User-Agent", "NextCut-Android")
-            .get()
-            .build()
-        http.newCall(request).execute().use { response ->
-            if (!response.isSuccessful) error("MP4 Release download failed (${response.code}).")
-            val body = response.body ?: error("Empty MP4 Release download.")
-            val total = body.contentLength()
-            body.byteStream().use { source ->
-                BufferedOutputStream(output.outputStream(), 1024 * 1024).use { target ->
-                    // A larger buffer reduces write overhead on fast mobile connections.
-                    val buffer = ByteArray(1024 * 1024)
-                    var downloaded = 0L
-                    var lastReported = 0L
-                    while (true) {
-                        val count = source.read(buffer)
-                        if (count < 0) break
-                        target.write(buffer, 0, count)
-                        downloaded += count
-                        if (downloaded - lastReported >= 4L * 1024 * 1024 ||
-                            (total > 0L && downloaded >= total)) {
-                            onProgress(downloaded, total)
-                            lastReported = downloaded
-                        }
-                    }
-                    if (downloaded > lastReported) onProgress(downloaded, total)
-                    target.flush()
-                }
-            }
-        }
-        if (!output.isFile || output.length() == 0L) {
-            output.delete()
-            error("The GitHub Release MP4 download is empty.")
-        }
-        output
     }
 
     private fun errorMessage(body: String): String =
