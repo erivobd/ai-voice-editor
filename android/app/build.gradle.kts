@@ -13,13 +13,7 @@ android {
         minSdk = 26
         targetSdk = 35
         versionCode = (System.getenv("NEXTCUT_VERSION_CODE") ?: "2").toInt()
-        versionName = System.getenv("NEXTCUT_VERSION_NAME") ?: "1.0.1"
-        buildConfigField("String", "GITHUB_CLIENT_ID", "\"Ov23liCufqx9KYceoCoL\"")
-        buildConfigField("String", "FIREBASE_API_KEY", "\"${System.getenv("FIREBASE_API_KEY") ?: ""}\"")
-        buildConfigField("String", "FIREBASE_APP_ID", "\"${System.getenv("FIREBASE_APP_ID") ?: ""}\"")
-        // Firebase client configuration is injected only by GitHub Actions repository secrets.
-    buildConfigField("String", "FIREBASE_PROJECT_ID", "\"${System.getenv("FIREBASE_PROJECT_ID") ?: ""}\"")
-    }
+        versionName = System.getenv("NEXTCUT_VERSION_NAME") ?: "1.0.1"    }
 
     signingConfigs {
         create("release") {
