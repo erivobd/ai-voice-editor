@@ -26,7 +26,7 @@ import java.util.UUID
 import java.util.zip.ZipInputStream
 
 data class NextCutRenderRun(val id: Long, val number: Int)
-data class NextCutCloudJob(val id: Long, val number: Int, val title: String, val status: String, val conclusion: String, val createdAt: String, val url: String)
+data class NextCutCloudJob(val id: Long, val number: Int, val title: String, val status: String, val conclusion: String, val createdAt: String, val url: String, val progressPercent: Int = 0, val phase: String = "", val message: String = "", val runnersJson: String = "")
 data class NextCutProjectRelease(
     val tag: String,
     val title: String,
@@ -469,18 +469,28 @@ object GitHubRepositoryClient {
     }
 
     suspend fun fetchRecentCloudJobs(token: String): List<NextCutCloudJob> = withContext(Dispatchers.IO) {
-        val response = executeJson(token, "GET", "$API/repos/$OWNER/$REPO/actions/workflows/next-cut-github-render.yml/runs?per_page=30")
+        val response = executeJson(token, "GET", "$API/repos/$OWNER/$REPO/actions/workflows/next-cut-github-render.yml/runs?branch=main&event=push&per_page=30")
         val runs = response.optJSONArray("workflow_runs") ?: org.json.JSONArray()
         (0 until runs.length()).mapNotNull { index ->
             val item = runs.optJSONObject(index) ?: return@mapNotNull null
+            val status = item.optString("status", "queued")
+            val title = item.optString("display_title").ifBlank { "Next Cut Render #${item.optInt("run_number")}" }
+            val commitMessage = item.optJSONObject("head_commit")?.optString("message").orEmpty()
+            val jobId = Regex("job-[a-fA-F0-9]{16}").find("$title $commitMessage")?.value
+            val progress = if (status != "completed" && !jobId.isNullOrBlank()) readRenderProgress(token, jobId) else null
+            val runners = progress?.optJSONArray("runners")?.toString().orEmpty()
             NextCutCloudJob(
                 id = item.optLong("id"),
                 number = item.optInt("run_number"),
-                title = item.optString("display_title").ifBlank { "Next Cut Render #${item.optInt("run_number")}" },
-                status = item.optString("status", "queued"),
+                title = title,
+                status = status,
                 conclusion = item.optString("conclusion"),
                 createdAt = item.optString("created_at"),
-                url = item.optString("html_url")
+                url = item.optString("html_url"),
+                progressPercent = progress?.optInt("percent", 0)?.coerceIn(0, 100) ?: 0,
+                phase = progress?.optString("phase").orEmpty(),
+                message = progress?.optString("message").orEmpty(),
+                runnersJson = runners
             )
         }
     }
