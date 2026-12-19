@@ -1279,6 +1279,8 @@ private fun RenderStatusPage(
                 Text(if (english) "CLOUD RENDER HISTORY" else "ক্লাউড রেন্ডার হিস্ট্রি", color = NextCutPalette.Lime, fontSize = 10.sp, fontWeight = FontWeight.Bold)
                 cloudJobs.take(8).forEach { job ->
                     Spacer(Modifier.height(9.dp))
+                    val done = job.status == "completed" && job.conclusion == "success"
+                    val activeCloud = job.status in setOf("in_progress", "queued", "pending", "requested", "waiting")
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Column(Modifier.weight(1f)) {
                             Text(job.title, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
@@ -1287,8 +1289,6 @@ private fun RenderStatusPage(
                                 color = NextCutPalette.TextSecondary, fontSize = 10.sp, maxLines = 2, overflow = TextOverflow.Ellipsis
                             )
                         }
-                        val done = job.status == "completed" && job.conclusion == "success"
-                        val activeCloud = job.status in setOf("in_progress", "queued", "pending", "requested", "waiting")
                         Text(if (done) "DONE" else if (activeCloud) "${job.progressPercent}%" else job.conclusion.uppercase(),
                             color = if (done) NextCutPalette.Lime else if (job.status == "completed") Color(0xFFFF8A80) else ElectricBlue,
                             fontSize = 10.sp, fontWeight = FontWeight.Bold)
@@ -1520,7 +1520,7 @@ private fun RenderStatusPage(
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     AndroidView(
                         factory = { viewContext -> PlayerView(viewContext).apply {
-                            player = cloudPlayer
+                            this.player = cloudPlayer
                             useController = true
                             controllerAutoShow = true
                         } },
