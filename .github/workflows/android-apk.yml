@@ -59,9 +59,6 @@ jobs:
         env:
           NEXTCUT_VERSION_NAME: ${{ steps.version.outputs.name }}
           NEXTCUT_VERSION_CODE: ${{ steps.version.outputs.code }}
-          FIREBASE_API_KEY: ${{ secrets.FIREBASE_API_KEY }}
-          FIREBASE_APP_ID: ${{ secrets.FIREBASE_APP_ID }}
-          FIREBASE_PROJECT_ID: ${{ secrets.FIREBASE_PROJECT_ID }}
         run: gradle --no-daemon :android:app:assembleDebug
       - name: Prepare stable signing key
         id: signing
@@ -98,9 +95,6 @@ jobs:
           NEXTCUT_SIGNING_PASSWORD: ${{ secrets.NEXTCUT_SIGNING_PASSWORD }}
           NEXTCUT_VERSION_NAME: ${{ steps.version.outputs.name }}
           NEXTCUT_VERSION_CODE: ${{ steps.version.outputs.code }}
-          FIREBASE_API_KEY: ${{ secrets.FIREBASE_API_KEY }}
-          FIREBASE_APP_ID: ${{ secrets.FIREBASE_APP_ID }}
-          FIREBASE_PROJECT_ID: ${{ secrets.FIREBASE_PROJECT_ID }}
         run: gradle --no-daemon :android:app:assembleRelease
       - name: Upload debug APK (testing only)
         uses: actions/upload-artifact@v4

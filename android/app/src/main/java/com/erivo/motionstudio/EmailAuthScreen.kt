@@ -66,7 +66,7 @@ fun EmailAuthScreen(
             )
             Text(
                 when {
-                    !configured -> "Firebase configuration is missing. Add the three Firebase repository secrets and rebuild."
+                    !configured -> "Firebase Authentication could not be initialized. Check the app configuration and internet connection, then try again."
                     mode == EmailAuthMode.VERIFY -> "A verification link was sent to"
                     mode == EmailAuthMode.REGISTER -> "Use your email address to create a Next Cut account."
                     mode == EmailAuthMode.RESET -> "Enter your account email. We will send a password reset link."

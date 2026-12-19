@@ -13,7 +13,8 @@ android {
         minSdk = 26
         targetSdk = 35
         versionCode = (System.getenv("NEXTCUT_VERSION_CODE") ?: "2").toInt()
-        versionName = System.getenv("NEXTCUT_VERSION_NAME") ?: "1.0.1"    }
+        versionName = System.getenv("NEXTCUT_VERSION_NAME") ?: "1.0.1"
+    }
 
     signingConfigs {
         create("release") {
@@ -32,7 +33,6 @@ android {
         }
     }
 
-    buildFeatures { buildConfig = true }
 
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
