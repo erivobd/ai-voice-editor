@@ -3,7 +3,7 @@ import fs from "node:fs";
 import { spawnSync } from "node:child_process";
 const { bundle } = await import("@remotion/bundler");
 const renderer = await import("@remotion/renderer");
-const { selectComposition, renderMedia, combineChunks } = renderer;
+const { selectComposition, renderMedia } = renderer;
 const MODE = process.argv[2] || "worker";
 const ROOT = process.env.PROJECT_ROOT;
 const ENTRY = process.env.ENTRY;
@@ -148,7 +148,7 @@ if (MODE === "worker") {
   console.log("Joining " + count + " muted video chunks and muxing the single continuous audio track.");
   const listPath = path.join(CHUNK_DIR, "video-concat.txt");
   const escape = (file) => path.resolve(file).replace(/'/g, "'\\''");
-  fs.writeFileSync(listPath, videoFiles.map((file) => "file '" + escape(file) + "'").join("\\n") + "\\n");
+  fs.writeFileSync(listPath, videoFiles.map((file) => "file '" + escape(file) + "'").join("\n") + "\n");
   const ffmpeg = spawnSync("ffmpeg", [
     "-hide_banner", "-y",
     "-f", "concat", "-safe", "0", "-i", listPath,
