@@ -530,11 +530,14 @@ private fun NextCutApp(context: Context, onDownloadUpdate: (AppReleaseUpdate) ->
                                 }
                             }
                         )
-                        3 -> GeminiPromptPage(english) {
-                            val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager
-                            clipboard.setPrimaryClip(android.content.ClipData.newPlainText("Next Cut Gemini Master Prompt", GeminiMasterPrompt.text))
-                            Toast.makeText(context, if (english) "Gemini Master Prompt copied" else "Gemini Master Prompt কপি হয়েছে", Toast.LENGTH_SHORT).show()
-                        }
+                        3 -> GeminiPromptPage(
+                            english = english,
+                            onCopy = { prompt, promptTitle ->
+                                val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager
+                                clipboard.setPrimaryClip(android.content.ClipData.newPlainText(promptTitle, prompt))
+                                Toast.makeText(context, if (english) "$promptTitle copied" else "$promptTitle কপি হয়েছে", Toast.LENGTH_SHORT).show()
+                            }
+                        )
                         else -> SettingsPage(
                             english, dark, checkingUpdate, updateError,
                             parallelJobs = parallelJobs,
@@ -1633,19 +1636,38 @@ private fun saveRenderedVideoToGallery(context: Context, sourcePath: String): Bo
 }
 
 @Composable
-private fun GeminiPromptPage(english: Boolean, onCopy: () -> Unit) {
+private fun GeminiPromptPage(
+    english: Boolean,
+    onCopy: (String, String) -> Unit
+) {
+    var selectedPrompt by remember { mutableIntStateOf(0) }
+    val promptText = if (selectedPrompt == 0) GeminiMasterPrompt.text else SecondLookMasterPrompt.text
+    val promptTitle = if (selectedPrompt == 0) "Universal Channel Master Prompt" else "Second Look Documentary Master Prompt"
     Column(Modifier.fillMaxSize().padding(horizontal = 20.dp)) {
         Text(if (english) "Gemini Master Prompt" else "Gemini মাস্টার প্রম্পট", fontSize = 26.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(top = 26.dp))
-        Text(if (english) "Complete documentary ZIP builder instructions." else "ডকুমেন্টারি ZIP তৈরির সম্পূর্ণ নির্দেশনা।", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 12.sp, modifier = Modifier.padding(top = 5.dp, bottom = 14.dp))
-        Button(onClick = onCopy, modifier = Modifier.fillMaxWidth().height(49.dp), shape = RoundedCornerShape(15.dp), colors = ButtonDefaults.buttonColors(containerColor = NextCutPalette.Lime, contentColor = NextCutPalette.Background)) {
+        Text(if (english) "Choose a documentary production prompt." else "ডকুমেন্টারি তৈরির জন্য প্রম্পট বেছে নাও।", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 12.sp, modifier = Modifier.padding(top = 5.dp, bottom = 12.dp))
+        SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
+            SegmentedButton(
+                selected = selectedPrompt == 0,
+                onClick = { selectedPrompt = 0 },
+                shape = SegmentedButtonDefaults.itemShape(index = 0, count = 2)
+            ) { Text(if (english) "Universal" else "ইউনিভার্সাল", maxLines = 1, fontSize = 11.sp) }
+            SegmentedButton(
+                selected = selectedPrompt == 1,
+                onClick = { selectedPrompt = 1 },
+                shape = SegmentedButtonDefaults.itemShape(index = 1, count = 2)
+            ) { Text(if (english) "Second Look" else "সেকেন্ড লুক", maxLines = 1, fontSize = 11.sp) }
+        }
+        Spacer(Modifier.height(12.dp))
+        Button(onClick = { onCopy(promptText, promptTitle) }, modifier = Modifier.fillMaxWidth().height(49.dp), shape = RoundedCornerShape(15.dp), colors = ButtonDefaults.buttonColors(containerColor = NextCutPalette.Lime, contentColor = NextCutPalette.Background)) {
             Icon(Icons.Rounded.ContentCopy, null)
             Spacer(Modifier.width(8.dp))
-            Text(if (english) "Copy complete master prompt" else "সম্পূর্ণ মাস্টার প্রম্পট কপি করো", fontWeight = FontWeight.Bold)
+            Text(if (english) "Copy selected master prompt" else "নির্বাচিত মাস্টার প্রম্পট কপি করো", fontWeight = FontWeight.Bold)
         }
         Spacer(Modifier.height(14.dp))
         Surface(modifier = Modifier.weight(1f).fillMaxWidth(), shape = RoundedCornerShape(22.dp), color = MaterialTheme.colorScheme.surface.copy(alpha = 0.88f), border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.35f))) {
             LazyColumn(Modifier.padding(15.dp), contentPadding = PaddingValues(bottom = 20.dp)) {
-                item { Text(GeminiMasterPrompt.text, fontSize = 10.sp, lineHeight = 16.sp, color = MaterialTheme.colorScheme.onSurface) }
+                item { Text(promptText, fontSize = 10.sp, lineHeight = 16.sp, color = MaterialTheme.colorScheme.onSurface) }
             }
         }
         Spacer(Modifier.height(10.dp))
