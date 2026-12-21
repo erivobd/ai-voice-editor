@@ -193,7 +193,7 @@ jobs:
           cd "$PROJECT_ROOT"
           node .nextcut-distributed-render.mjs worker
           rm -f .nextcut-distributed-render.mjs
-      - name: Upload rendered video and audio chunk
+      - name: Upload muted rendered video chunk
         if: success()
         uses: actions/upload-artifact@v4
         with:
