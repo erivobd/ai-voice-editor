@@ -87,19 +87,14 @@ if (MODE === "worker") {
     console.log("Runner " + (index + 1) + ": no frames assigned; skipped.");
     process.exit(0);
   }
-  const useAac = framesPerChunk > 4;
   const videoFile = path.join(CHUNK_DIR, "chunk-" + index + ".ts");
-  const audioFile = path.join(CHUNK_DIR, "chunk-" + index + (useAac ? ".aac" : ".wav"));
-  console.log("Runner " + (index + 1) + "/5 rendering frames " + start + "-" + end + " of " + composition.durationInFrames);
-  await publishChunkProgress(index, 0, "Rendering frames " + start + "-" + end);
+  console.log("Runner " + (index + 1) + "/5 rendering MUTED video frames " + start + "-" + end + " of " + composition.durationInFrames);
+  await publishChunkProgress(index, 0, "Rendering muted video frames " + start + "-" + end);
   let lastProgress = -1;
   await renderMedia({
     composition, serveUrl,
     codec: "h264-ts",
-    audioCodec: useAac ? "aac" : "pcm-16",
-    forSeamlessAacConcatenation: useAac,
-    enforceAudioTrack: true,
-    separateAudioTo: audioFile,
+    muted: true,
     numberOfGifLoops: null,
     frameRange: [start, end],
     compositionStart: 0,
@@ -116,62 +111,80 @@ if (MODE === "worker") {
     },
   });
   await publishChunkProgress(index, 1, "Runner " + (index + 1) + ": complete");
-  if (!fs.existsSync(videoFile) || !fs.existsSync(audioFile)) throw new Error("Runner " + (index + 1) + " did not produce both video and audio chunks.");
+  if (!fs.existsSync(videoFile) || fs.statSync(videoFile).size === 0) throw new Error("Runner " + (index + 1) + " did not produce a muted video chunk.");
   console.log("Runner " + (index + 1) + "/5 completed.");
 } else if (MODE === "combine") {
-  const { composition } = await getComposition();
+  const { serveUrl, composition } = await getComposition();
   const framesPerChunk = Math.ceil(composition.durationInFrames / CHUNK_COUNT);
-  const useAac = framesPerChunk > 4;
   const count = Math.min(CHUNK_COUNT, Math.ceil(composition.durationInFrames / framesPerChunk));
   const videoFiles = [];
-  const audioFiles = [];
   for (let i = 0; i < count; i++) {
     const video = path.join(CHUNK_DIR, "chunk-" + i + ".ts");
-    const audio = path.join(CHUNK_DIR, "chunk-" + i + (useAac ? ".aac" : ".wav"));
-    if (!fs.existsSync(video) || !fs.existsSync(audio)) throw new Error("Missing output from parallel runner " + (i + 1));
-    videoFiles.push(video);
-    audioFiles.push(audio);
-  }
-  const outputLocation = path.resolve(process.env.GITHUB_WORKSPACE, OUT);
-  console.log("Combining " + count + " ordered chunks into " + outputLocation);
-  if (typeof combineChunks === "function") {
-    await combineChunks({
-      videoFiles, audioFiles, outputLocation,
-      codec: "h264",
-      audioCodec: useAac ? "aac" : null,
-      fps: composition.fps,
-      framesPerChunk,
-      preferLossless: false,
-      compositionDurationInFrames: composition.durationInFrames,
-      onProgress: ({ totalProgress }) => console.log("Combining output: " + Math.round(totalProgress * 100) + "%"),
-    });
-  } else {
-    // Compatibility path for older submitted ZIPs whose Remotion renderer
-    // predates combineChunks(). Keep the five parallel frame renders and mux
-    // their ordered video/audio segments with the ffmpeg preinstalled on GitHub runners.
-    console.log("combineChunks() is unavailable in this Remotion version; using FFmpeg concat fallback.");
-    const makeConcatList = (files, name) => {
-      const listPath = path.join(CHUNK_DIR, name);
-      const escape = (file) => path.resolve(file).replace(/'/g, "'\\''");
-      fs.writeFileSync(listPath, files.map((file) => "file '" + escape(file) + "'").join("\n") + "\n");
-      return listPath;
-    };
-    const videoList = makeConcatList(videoFiles, "video-concat.txt");
-    const audioList = makeConcatList(audioFiles, "audio-concat.txt");
-    const ffmpeg = spawnSync("ffmpeg", [
-      "-hide_banner", "-y",
-      "-f", "concat", "-safe", "0", "-i", videoList,
-      "-f", "concat", "-safe", "0", "-i", audioList,
-      "-map", "0:v:0", "-map", "1:a:0",
-      "-c:v", "copy", "-c:a", "aac", "-b:a", "192k",
-      "-movflags", "+faststart", outputLocation,
-    ], { encoding: "utf8", maxBuffer: 16 * 1024 * 1024 });
-    if (ffmpeg.error) throw ffmpeg.error;
-    if (ffmpeg.status !== 0) {
-      throw new Error("FFmpeg fallback mux failed: " + (ffmpeg.stderr || ffmpeg.stdout || "unknown FFmpeg error").slice(-5000));
+    if (!fs.existsSync(video) || fs.statSync(video).size === 0) {
+      throw new Error("Missing muted video output from parallel runner " + (i + 1));
     }
+    videoFiles.push(video);
   }
-  if (!fs.existsSync(outputLocation) || fs.statSync(outputLocation).size === 0) throw new Error("Final MP4 was not created.");
+
+  const outputLocation = path.resolve(process.env.GITHUB_WORKSPACE, OUT);
+  const audioFile = path.join(CHUNK_DIR, "full-composition-audio.wav");
+  const durationSeconds = composition.durationInFrames / composition.fps;
+  console.log("Rendering one continuous audio track for the full composition (" + durationSeconds.toFixed(3) + " seconds).");
+  await renderMedia({
+    composition,
+    serveUrl,
+    codec: "wav",
+    outputLocation: audioFile,
+    concurrency: 2,
+    onProgress: ({ progress }) => {
+      const percent = Math.round(progress * 100);
+      if (percent % 10 === 0) console.log("Full audio render: " + percent + "%");
+    },
+  });
+  if (!fs.existsSync(audioFile) || fs.statSync(audioFile).size === 0) {
+    throw new Error("Full-composition WAV audio was not created.");
+  }
+
+  console.log("Joining " + count + " muted video chunks and muxing the single continuous audio track.");
+  const listPath = path.join(CHUNK_DIR, "video-concat.txt");
+  const escape = (file) => path.resolve(file).replace(/'/g, "'\\''");
+  fs.writeFileSync(listPath, videoFiles.map((file) => "file '" + escape(file) + "'").join("\\n") + "\\n");
+  const ffmpeg = spawnSync("ffmpeg", [
+    "-hide_banner", "-y",
+    "-f", "concat", "-safe", "0", "-i", listPath,
+    "-i", audioFile,
+    "-map", "0:v:0", "-map", "1:a:0",
+    "-c:v", "copy", "-c:a", "aac", "-b:a", "192k",
+    "-t", durationSeconds.toFixed(6),
+    "-af", "aresample=async=1:first_pts=0",
+    "-movflags", "+faststart",
+    outputLocation,
+  ], { encoding: "utf8", maxBuffer: 16 * 1024 * 1024 });
+  if (ffmpeg.error) throw ffmpeg.error;
+  if (ffmpeg.status !== 0) {
+    throw new Error("FFmpeg continuous-audio mux failed: " + (ffmpeg.stderr || ffmpeg.stdout || "unknown FFmpeg error").slice(-5000));
+  }
+  if (!fs.existsSync(outputLocation) || fs.statSync(outputLocation).size === 0) {
+    throw new Error("Final MP4 was not created.");
+  }
+
+  const probe = spawnSync("ffprobe", [
+    "-v", "error", "-show_entries", "format=duration",
+    "-show_entries", "stream=codec_type,duration", "-of", "json", outputLocation,
+  ], { encoding: "utf8", maxBuffer: 4 * 1024 * 1024 });
+  if (probe.error || probe.status !== 0) {
+    throw new Error("Final MP4 validation failed: ffprobe could not inspect the output.");
+  }
+  const metadata = JSON.parse(probe.stdout || "{}");
+  const streams = metadata.streams || [];
+  if (!streams.some((stream) => stream.codec_type === "video") || !streams.some((stream) => stream.codec_type === "audio")) {
+    throw new Error("Final MP4 must contain both video and the continuous audio track.");
+  }
+  const actualDuration = Number(metadata.format?.duration || 0);
+  if (!Number.isFinite(actualDuration) || Math.abs(actualDuration - durationSeconds) > Math.max(0.15, 2 / composition.fps)) {
+    throw new Error("Final MP4 duration mismatch. Expected " + durationSeconds.toFixed(3) + "s, got " + actualDuration.toFixed(3) + "s.");
+  }
+  console.log("Final MP4 validated: " + actualDuration.toFixed(3) + "s, video chunks=" + count + ", one continuous audio track.");
   console.log("Final MP4 ready: " + outputLocation);
 } else {
   throw new Error("Unknown mode: " + MODE);
