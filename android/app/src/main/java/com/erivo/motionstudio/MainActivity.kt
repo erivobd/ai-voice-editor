@@ -1641,22 +1641,35 @@ private fun GeminiPromptPage(
     onCopy: (String, String) -> Unit
 ) {
     var selectedPrompt by remember { mutableIntStateOf(0) }
-    val promptText = if (selectedPrompt == 0) GeminiMasterPrompt.text else SecondLookMasterPrompt.text
-    val promptTitle = if (selectedPrompt == 0) "Universal Channel Master Prompt" else "Second Look Documentary Master Prompt"
+    val promptText = when (selectedPrompt) {
+        0 -> GeminiMasterPrompt.text
+        1 -> SecondLookMasterPrompt.text
+        else -> RemotionZipFixPrompt.text
+    }
+    val promptTitle = when (selectedPrompt) {
+        0 -> "Universal Channel Master Prompt"
+        1 -> "Second Look Documentary Master Prompt"
+        else -> "Remotion ZIP Fix Instruction"
+    }
     Column(Modifier.fillMaxSize().padding(horizontal = 20.dp)) {
         Text(if (english) "Gemini Master Prompt" else "Gemini মাস্টার প্রম্পট", fontSize = 26.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(top = 26.dp))
-        Text(if (english) "Choose a documentary production prompt." else "ডকুমেন্টারি তৈরির জন্য প্রম্পট বেছে নাও।", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 12.sp, modifier = Modifier.padding(top = 5.dp, bottom = 12.dp))
+        Text(if (english) "Choose a documentary or ZIP repair prompt." else "ডকুমেন্টারি তৈরি অথবা ZIP ঠিক করার নির্দেশনা বেছে নাও।", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 12.sp, modifier = Modifier.padding(top = 5.dp, bottom = 12.dp))
         SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
             SegmentedButton(
                 selected = selectedPrompt == 0,
                 onClick = { selectedPrompt = 0 },
-                shape = SegmentedButtonDefaults.itemShape(index = 0, count = 2)
-            ) { Text(if (english) "Universal" else "ইউনিভার্সাল", maxLines = 1, fontSize = 11.sp) }
+                shape = SegmentedButtonDefaults.itemShape(index = 0, count = 3)
+            ) { Text(if (english) "Universal" else "ইউনিভার্সাল", maxLines = 1, fontSize = 10.sp) }
             SegmentedButton(
                 selected = selectedPrompt == 1,
                 onClick = { selectedPrompt = 1 },
-                shape = SegmentedButtonDefaults.itemShape(index = 1, count = 2)
-            ) { Text(if (english) "Second Look" else "সেকেন্ড লুক", maxLines = 1, fontSize = 11.sp) }
+                shape = SegmentedButtonDefaults.itemShape(index = 1, count = 3)
+            ) { Text(if (english) "Second Look" else "সেকেন্ড লুক", maxLines = 1, fontSize = 10.sp) }
+            SegmentedButton(
+                selected = selectedPrompt == 2,
+                onClick = { selectedPrompt = 2 },
+                shape = SegmentedButtonDefaults.itemShape(index = 2, count = 3)
+            ) { Text(if (english) "ZIP Fix" else "ZIP ঠিক", maxLines = 1, fontSize = 10.sp) }
         }
         Spacer(Modifier.height(12.dp))
         Button(onClick = { onCopy(promptText, promptTitle) }, modifier = Modifier.fillMaxWidth().height(49.dp), shape = RoundedCornerShape(15.dp), colors = ButtonDefaults.buttonColors(containerColor = NextCutPalette.Lime, contentColor = NextCutPalette.Background)) {
