@@ -183,15 +183,19 @@ if (MODE === "worker") {
     throw new Error("Final MP4 must contain both video and the continuous audio track.");
   }
   const actualDuration = Number(metadata.format?.duration || 0);
+  const videoDuration = Number(videoStream.duration || actualDuration);
   const audioDuration = Number(audioStream.duration || actualDuration);
   const tolerance = Math.max(0.15, 2 / composition.fps);
   if (!Number.isFinite(actualDuration) || Math.abs(actualDuration - durationSeconds) > tolerance) {
     throw new Error("Final MP4 duration mismatch. Expected " + durationSeconds.toFixed(3) + "s, got " + actualDuration.toFixed(3) + "s.");
   }
+  if (!Number.isFinite(videoDuration) || Math.abs(videoDuration - durationSeconds) > tolerance) {
+    throw new Error("Final video duration mismatch. Expected " + durationSeconds.toFixed(3) + "s, got " + videoDuration.toFixed(3) + "s.");
+  }
   if (!Number.isFinite(audioDuration) || Math.abs(audioDuration - durationSeconds) > tolerance) {
     throw new Error("Final audio duration mismatch. Expected " + durationSeconds.toFixed(3) + "s, got " + audioDuration.toFixed(3) + "s.");
   }
-  console.log("Final MP4 validated: video=" + actualDuration.toFixed(3) + "s, audio=" + audioDuration.toFixed(3) + "s, chunks=" + count + ", continuous audio.");
+  console.log("Final MP4 validated: video=" + videoDuration.toFixed(3) + "s, audio=" + audioDuration.toFixed(3) + "s, chunks=" + count + ", continuous audio.");
   console.log("Final MP4 ready: " + outputLocation);
 } else {
   throw new Error("Unknown mode: " + MODE);
