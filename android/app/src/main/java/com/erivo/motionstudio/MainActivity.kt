@@ -1588,14 +1588,14 @@ private fun saveRenderedVideoToGallery(context: Context, sourcePath: String): Bo
 
 @Composable
 private fun GeminiPromptPage(english: Boolean, onCopy: (GeminiPromptOption) -> Unit) {
-    var selectedIndex by remember { mutableStateOf(3) }
+    var selectedIndex by remember { mutableIntStateOf(2) }
     val selectedPrompt = GeminiMasterPrompt.options[selectedIndex]
 
     Column(Modifier.fillMaxSize().padding(horizontal = 20.dp)) {
         Text(if (english) "Gemini Master Prompts" else "Gemini মাস্টার প্রম্পট", fontSize = 26.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(top = 26.dp))
         Text(
-            if (english) "Four saved prompt editions. Choose one to preview and copy."
-            else "আগের তিনটি প্রম্পট রাখা হয়েছে, সঙ্গে নতুনটি যোগ হয়েছে। মোট ৪টি।",
+            if (english) "Three saved prompt editions. Choose one to preview and copy."
+            else "Universal, Second Look+ এবং তথ্য দিগন্ত Archive। মোট ৩টি প্রম্পট।",
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             fontSize = 12.sp,
             modifier = Modifier.padding(top = 5.dp, bottom = 12.dp)
@@ -1663,51 +1663,6 @@ private fun SettingsPage(
                     Text("5/5", color = NextCutPalette.Gold, fontWeight = FontWeight.Bold, fontSize = 14.sp)
                 }
                 Text(if (english) "Every render uses all five cloud runners, then combines the finished chunks into one MP4." else "প্রতিটি ভিডিও রেন্ডারে পাঁচটি Cloud Runner একসঙ্গে কাজ করবে, শেষে সব Frame Chunk মিলিয়ে একটি MP4 তৈরি হবে।", color = NextCutPalette.TextMuted, fontSize = 9.sp, lineHeight = 14.sp)
-            }
-        }
-        item {
-            if (!githubConnected) {
-            GlassPanel(Modifier.fillMaxWidth()) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Box(Modifier.size(42.dp).clip(RoundedCornerShape(13.dp)).background(NextCutPalette.SurfaceElevated), contentAlignment = Alignment.Center) {
-                        Icon(Icons.Rounded.Code, null, tint = NextCutPalette.Lime, modifier = Modifier.size(25.dp))
-                    }
-                    Spacer(Modifier.width(11.dp))
-                    Column(Modifier.weight(1f)) {
-                        Text("GITHUB CONNECTION", color = ElectricBlue, fontSize = 10.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.4.sp)
-                        Text(if (githubConnected) (if (english) "Connected" else "সংযুক্ত") else (if (english) "Not connected" else "এখনো সংযুক্ত নয়"), fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
-                        Text(if (english) "Secure Device Flow · Token encrypted on this device" else "নিরাপদ Device Flow · টোকেন এই ফোনে এনক্রিপ্ট করে রাখা হয়", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 10.sp, lineHeight = 14.sp)
-                    }
-                    Icon(if (githubConnected) Icons.Rounded.CheckCircle else Icons.Rounded.Link, null, tint = if (githubConnected) Mint else MaterialTheme.colorScheme.onSurfaceVariant)
-                }
-                if (!githubConnected) {
-                    Spacer(Modifier.height(13.dp))
-                    Button(onClick = onConnectGitHub, enabled = !githubBusy, modifier = Modifier.fillMaxWidth().height(48.dp), shape = RoundedCornerShape(15.dp)) {
-                        if (githubBusy) CircularProgressIndicator(Modifier.size(17.dp), color = Color.White, strokeWidth = 2.dp)
-                        else Icon(Icons.Rounded.Link, null)
-                        Spacer(Modifier.width(8.dp))
-                        Text(if (githubBusy) (if (english) "Waiting for GitHub…" else "GitHub-এর অপেক্ষায়…") else (if (english) "Connect GitHub" else "GitHub সংযুক্ত করো"))
-                    }
-                    if (githubCode != null) {
-                        Spacer(Modifier.height(10.dp))
-                        Text(if (english) "Your one-time code" else "তোমার একবার ব্যবহারযোগ্য কোড", fontSize = 10.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                        Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(13.dp)).background(NextCutPalette.Lime.copy(alpha = 0.1f)).padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
-                            Text(githubCode, modifier = Modifier.weight(1f), fontSize = 22.sp, fontWeight = FontWeight.ExtraBold, letterSpacing = 3.sp)
-                            TextButton(onClick = { onCopyCode(githubCode) }) { Text(if (english) "COPY" else "কপি") }
-                        }
-                    }
-                } else {
-                    Spacer(Modifier.height(12.dp))
-                    OutlinedButton(onClick = onDisconnectGitHub, modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(14.dp)) {
-                        Icon(Icons.Rounded.LinkOff, null)
-                        Spacer(Modifier.width(8.dp))
-                        Text(if (english) "Disconnect GitHub" else "GitHub বিচ্ছিন্ন করো")
-                    }
-                }
-                AnimatedVisibility(githubMessage != null) {
-                    Text(githubMessage.orEmpty(), color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 10.sp, lineHeight = 15.sp, modifier = Modifier.padding(top = 9.dp))
-                }
-            }
             }
         }
         item {
