@@ -351,8 +351,7 @@ private fun NextCutApp(context: Context, onDownloadUpdate: (AppReleaseUpdate) ->
                                 if (uri == null) {
                                     Toast.makeText(context, if (english) "Choose a project ZIP first." else "আগে একটি ZIP নির্বাচন করো।", Toast.LENGTH_SHORT).show()
                                 } else if (token == null) {
-                                    Toast.makeText(context, if (english) "Connect GitHub in Settings first." else "আগে Settings থেকে GitHub সংযুক্ত করো।", Toast.LENGTH_SHORT).show()
-                                    page = 4
+                                    Toast.makeText(context, if (english) "GitHub render token is missing. Add STUDIO_TOKEN to repository Actions secrets and rebuild." else "GitHub Render Token পাওয়া যায়নি। Repository Actions Secrets-এ STUDIO_TOKEN যোগ করে APK আবার Build করো।", Toast.LENGTH_LONG).show()
                                 } else if (rendering) {
                                     page = 2
                                 } else {
