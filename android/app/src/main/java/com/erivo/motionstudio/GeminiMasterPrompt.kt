@@ -464,7 +464,6 @@ Style: Dark Fiery Investigative Collage।
 - কোনো critical validation fail করলে ZIP-কে production-ready বলে deliver করবে না।"""
         )
     )
-    )
 
     // Keep the newest prompt available for older call sites.
     val text: String get() = options.last().text
