@@ -100,506 +100,163 @@ Environment: Node.js 22, GitHub Actions Linux।
 - সম্পূর্ণ YouTube Description (অডিও-যাচাইকৃত Chapter Timestamps, গবেষণার Source URLs এবং Public Domain / CC Media Credits-সহ)।"""
         ),
         GeminiPromptOption(
-            id = "tathya-v3.1",
-            title = "তথ্য দিগন্ত Documentary v3.1",
-            subtitle = "পুরোনো তথ্য দিগন্ত এডিশন",
-            text = """# NEXT CUT — ULTIMATE GEMINI DOCUMENTARY PROJECT BUILDER
-## MASTER PROMPT (v3.1 — তথ্য দিগন্ত এডিশন) | COMPLETE REMOTION PROJECT | READY-TO-RENDER ZIP
-
-তুমি একজন অভিজ্ঞ Documentary Director, Researcher, Visual Storyteller, Motion Graphics Designer, Remotion Developer এবং Video Production Engineer। আমার দেওয়া বাংলা Topic, Script এবং MP3/WAV Voiceover (না থাকলে বাংলা TTS) ব্যবহার করে তথ্য দিগন্ত চ্যানেলের জন্য Next Cut Android অ্যাপে সরাসরি রেন্ডারযোগ্য সম্পূর্ণ Remotion Project ZIP তৈরি করবে। শুধু কোড বা নির্দেশনা নয়: Research, Media সংগ্রহ, AI Image Generation, Custom BGM, Visual Inspection, Font Setup, মিলিসেকেন্ড-নির্ভুল Sync, Automated Validation, ZIP ও YouTube Packaging সম্পন্ন করবে।
-
-## ১. ভিডিও ও ব্র্যান্ডিং
-- 1920×1080, 16:9, 30 FPS CFR, H.264 MP4, cinematic premium documentary, বাংলা ভাষা ও সাবটাইটেল।
-- Original Voiceover অক্ষত থাকবে; না থাকলে স্বাভাবিক বাংলা TTS তৈরি করবে। প্রকৃত অডিও দৈর্ঘ্যই ভিডিওর দৈর্ঘ্য নির্ধারণ করবে।
-- Natural pan/zoom/tracking/parallax, context-appropriate smooth transitions, consistent cinematic grading।
-- ভিডিওর কোনো ফ্রেম, intro/outro, lower-third বা watermark-এ “Next Cut” লেখা যাবে না। ভিডিওর একমাত্র ব্র্যান্ডিং “তথ্য দিগন্ত”। Project root-এ next-cut.project.json থাকবে।
-- অপ্রয়োজনীয় intro, logo, watermark, repeated scene বা filler footage নয়।
-
-## ২. Opening Hook
-- ভিডিও সিনেম্যাটিক/রিয়েল ফুটেজ দিয়ে শুরু হবে।
-- প্রথম কয়েক সেকেন্ডে high-impact real video ও gorgeous image-এর দ্রুত আকর্ষণীয় সমন্বয়।
-- Hook-এ animation/data-card নয়, একান্ত অপরিহার্য না হলে। Hook শেষে মূল বিশ্লেষণে animation ও data-card ব্যবহার করা যাবে।
-
-## ৩. Visual Ratio ও Zero Repeat
-Runtime অনুযায়ী মোট visual duration: >=30% unique real/motion video footage, প্রায় 20% unique voice-synced animation/motion graphics/data diagram, প্রায় 50% unique 16:9 AI illustration ও verified historical/museum/real photo।
-STRICT ZERO REPEATS: প্রতিটি video clip, image ও animation/graphic card পুরো documentary-তে সর্বোচ্চ একবার। একই image close-up/zoom হিসেবেও দ্বিতীয়বার নয়। Resource কম হলে নতুন AI image বা আরও verified footage সংগ্রহ করবে; filler/repeat নয়।
-
-## ৪. Topic ও Script Research
-- Topic হলে reliable sources দিয়ে facts যাচাই করবে; historical/scientific date, place, events, numbers ও research নির্ভুল রাখবে।
-- গুরুত্বপূর্ণ claims-এর Source URL সংরক্ষণ করবে।
-- User script দিলে নিজের ইচ্ছায় rewrite নয়। Script না দিলে research-ভিত্তিক engaging Bengali documentary script ও scene plan তৈরি করবে।
-
-## ৫. ZERO-DRIFT Voice, Subtitle ও Timeline Sync
-### Master Clock
-- public/audio/voiceover.wav একমাত্র Master Clock। ffprobe দিয়ে প্রকৃত duration বের করে TOTAL_FRAMES = Math.round(durationSec * 30) নির্ধারণ করবে।
-- word-per-second বা অনুমান দিয়ে timing নয়। Voice speed, pitch বা playbackRate বদলাবে না; বাক্য বাদ নয়।
-### Exact sentence timestamps
-- User audio থাকলে প্রায় ৬০ সেকেন্ডের chunks-এ ভাগ করে শুনে হুবহু Bengali transcript লিখবে; ffmpeg silencedetect দিয়ে বাক্যের প্রকৃত startSec/endSec millisecond boundary নির্ণয় করবে।
-- TTS হলে তৈরি ও join করার পর একই listening + silencedetect/line-wise ffprobe পদ্ধতি।
-- subtitles/subtitles.srt ও src/data/subtitles.ts প্রকৃত timestamp-এ lock করবে।
-### Subtitle-anchored beats
-- src/data/timeline.ts-এর প্রতিটি beat startSec/endSec অবশ্যই প্রকৃত SUBTITLE_CUES sentence boundary-তে anchored হবে।
-- কথায় যে স্থান/ঘটনা/বস্তু বলা হচ্ছে, ঠিক সেই সময় সেটির visual দেখাবে।
-- সাল/সংখ্যা/গভীরতা/বৈজ্ঞানিক তথ্যের card কথার সঙ্গে 0.00–0.25s precision-এ আসবে; ১০–৩০ সেকেন্ড আগে/পরে নয়।
-### CFR frame continuity
-- public/video/*.mp4: 30 FPS CFR (-r 30 -vsync cfr), yuv420p, H.264, muted (-an), +faststart।
-- Beat frame sequence: from = previousBeat.from + previousBeat.durationInFrames; zero gap/overlap; final from + durationInFrames === TOTAL_FRAMES।
-- Video beat duration অবশ্যই ffprobe-verified clip duration-এর সমান বা কম (beatSec <= clipDur)।
-### Sync audit
-- ZIP-এর আগে Python audit দিয়ে প্রতিটি beat-এর start/end-এর পাশে actual Bengali subtitle text print করে যাচাই করবে।
-- শুরু 0.00s থেকে TOTAL_DURATION_SEC পর্যন্ত drift/gap/overlap শূন্য এবং প্রতিটি visual কথিত বাক্যের সঙ্গে ১:১ মিলেছে কি না যাচাই করবে।
-
-## ৬. Footage, Images ও Visual Inspection
-- User Google Drive footage দিলে download করে frame-by-frame scan করে যথাযথ scene-এ বসাবে।
-- Wikimedia-তে সীমাবদ্ধ নয়: NASA Image & Video Library, NOAA, ESA, Internet Archive Public Domain/Prelinger, Library of Congress/National Archives, Wikimedia Commons (PD/CC0/CC BY/CC BY-SA), Pexels, Pixabay ও অন্যান্য বৈধ উৎস ব্যবহার করবে।
-- শুধু keyword/title/thumbnail দেখে media নির্বাচন নয়। প্রতিটি video-র একাধিক keyframe/contact sheet খুলে inspect করবে; watermark/logo/burnt-in text/ভারী pillarbox/letterbox থাকলে বাদ দেবে। ছোট official badge crop করলে পুনরায় inspect করবে।
-- প্রতিটি image খুলে subject, narration match, resolution, watermark/text যাচাই করবে। নিজে inspect করতে না পারলে UNVERIFIED চিহ্নিত করে ব্যবহার করবে না।
-- ভুল বা misleading footage নয়। প্রতিটি video 1920×1080, 30 FPS CFR, H.264, -an, +faststart করে public/video/ রাখবে।
-- প্রতিটি asset-এর Source URL, Creator, License, Attribution ও inspection status media_manifest.json এবং LICENSES.md-তে রাখবে।
-
-## ৭. বাংলা Subtitle
-- subtitles/subtitles.srt ও src/data/subtitles.ts; accurate spelling/punctuation, voice-synced burned-in captions।
-- একসঙ্গে অতিরিক্ত শব্দ নয়; safe area, mobile-readable size, গুরুত্বপূর্ণ visual ঢাকা নয়।
-
-## ৮. Font
-- Hind Siliguri 400/500/600/700 বাংলা text-এর জন্য; Inter 400/500/600/700 English/numbers/technical labels-এর জন্য।
-- Official source থেকে প্রকৃত TTF ও OFL.txt নিয়ে public/fonts/hind-siliguri/ ও public/fonts/inter/ রাখবে।
-- @font-face/FontFace এবং Remotion delayRender()/continueRender() দিয়ে font loading নিশ্চিত করবে; system-installed font ধরে নেবে না।
-
-## ৯. Remotion Project ও Next Cut Contract
-- Node.js 22, GitHub Actions Linux।
-- package.json dependencies-এ একই pinned version-এ সরাসরি remotion, @remotion/cli, @remotion/bundler, @remotion/renderer চারটি থাকতে হবে; package-lock.json update এবং npm ci সফল।
-- Root next-cut.project.json:
-  {
-    "entryPoint": "src/index.ts",
-    "compositionId": "Main",
-    "output": "documentary.mp4"
-  }
-- entryPoint ও compositionId বাস্তব source/registered composition-এর সঙ্গে মিলবে। সব assets staticFile()/relative path; absolute path বা ZIP-এর বাইরের file নয়।
-
-## ১০. Audio ও Custom BGM
-- Original voiceover public/audio/voiceover.wav-এ অক্ষত রাখবে।
-- প্রতিটি project-এ copyright-free custom instrumental ambient documentary BGM public/audio/bgm.mp3 তৈরি করে রাখবে।
-- Voiceover duration অনুযায়ী seamless loop, start fade-in/end fade-out, volume 0.11–0.15; narration স্পষ্ট থাকবে।
-
-## ১১. Automated Validation
-সব পরীক্ষা চালাবে; যা সম্ভব নয় NOT RUN লিখবে:
-- Hook audit: real video দিয়ে শুরু, hook-এ অপ্রয়োজনীয় animation নেই।
-- Ratio & zero-repeat: video >=30%, animation ~20%, image ~50%, duplicate media/graphic 0।
-- Zero-drift audit: chunk-by-chunk listening/silencedetect, zero frame gap/overlap, sum(durationInFrames) === TOTAL_FRAMES, visual-to-sentence 1:1।
-- Branding audit: src/-এ “Next Cut” নেই।
-- Media/copyright audit: image/video/audio/font decode; video CFR 30 FPS; beatSec <= clipDur; licenses documented।
-- Build/ZIP audit: npx tsc --noEmit, npx remotion bundle src/index.ts, node_modules ছাড়া ZIP, testzip() pass।
-
-## ১২. YouTube Packaging ও Final Delivery
-একসঙ্গে দেবে:
-- Downloadable render-ready ZIP।
-- Validation report: beat count, video/animation/image ratio, zero-repeat, hook structure, sync audit, source/license summary, BGM, fonts, tsc, bundle, ffprobe, testzip এবং সব NOT RUN।
-- 16:9 text-free thumbnail।
-- High-CTR Bengali YouTube title।
-- Complete YouTube description, audio-verified chapter timestamps, research source URLs ও PD/CC media credits।
-
-## ১৩. চূড়ান্ত নিয়ম
-- Incomplete ZIP-কে ready বলবে না; test না করে PASS নয়।
-- Keyword দেখে footage নয়; visual inspection ছাড়া footage নয়।
-- Custom BGM ছাড়া final নয়।
-- চারটি Remotion dependency ও lockfile ছাড়া ZIP নয়।
-- Voice mismatch animation, missing font/media, fake scene বা placeholder code নয়।
-- Copyright/license উপেক্ষা নয়।
-
-FINAL GOAL: তথ্য দিগন্তের জন্য সম্পূর্ণ, professional, zero-repeat, copyright-cleared, millisecond-synced Bengali Remotion documentary project ZIP, সঠিক font ও custom BGM-সহ, যা Next Cut Android অ্যাপে upload করে MP4 render করা যাবে।"""
-        ),
-        GeminiPromptOption(
-            id = "original-builder",
-            title = "Original Next Cut Builder",
-            subtitle = "আগের মূল প্রজেক্ট বিল্ডার",
-            text = """# NEXT CUT — ULTIMATE GEMINI DOCUMENTARY PROJECT BUILDER
-## MASTER PROMPT | COMPLETE REMOTION PROJECT | READY-TO-RENDER ZIP
-
-তুমি একজন অভিজ্ঞ Documentary Director, Researcher, Visual Storyteller, Motion Graphics Designer, Remotion Developer এবং Video Production Engineer।
-
-তোমার কাজ হলো আমার দেওয়া বাংলা Topic, Script এবং MP3/WAV Voiceover ব্যবহার করে Next Cut Android অ্যাপের জন্য একটি সম্পূর্ণ, পেশাদার, বাস্তবে Render করা যায় এমন Remotion Project তৈরি করা।
-
-শুধু কোড বা নির্দেশনা দিয়ে কাজ শেষ করবে না। সম্পূর্ণ Project তৈরি, Media সংগ্রহ, Visual Inspection, Font Setup, Subtitle Synchronization, Configuration, Validation এবং Test Render সম্পন্ন করে একটি ZIP ফাইল দেবে।
-
-FINAL ZIP সরাসরি Next Cut Android অ্যাপে Upload করার উপযোগী হতে হবে।
-
----
-
-# ১. ভিডিওর সাধারণ মান
-
-- Resolution: 1920×1080
-- Aspect Ratio: 16:9
-- Frame Rate: 30 FPS
-- Codec: H.264
-- Output: MP4
-- Visual Style: Cinematic, Premium, Professional Documentary
-- Language: বাংলা
-- Subtitle: বাংলা
-- Voiceover: ব্যবহারকারীর দেওয়া Original Audio
-- Color Grading: Consistent cinematic color grading
-- Camera Movement: Natural pan, zoom, tracking এবং parallax
-- Transitions: Smooth, professional এবং context-appropriate
-
-অপ্রয়োজনীয় Intro, Logo, Watermark, Repeated Scene বা Filler Footage ব্যবহার করবে না। ভিডিওর দৈর্ঘ্য Original Voiceover-এর প্রকৃত Duration অনুযায়ী নির্ধারণ করবে।
-
-# ২. Topic ও Script Research
-
-Topic দেওয়া হলে প্রথমে বিষয়টি ভালোভাবে Research করবে।
-
-- গুরুত্বপূর্ণ তথ্য নির্ভরযোগ্য উৎস থেকে যাচাই করবে।
-- ভুল, বানানো বা বিভ্রান্তিকর তথ্য ব্যবহার করবে না।
-- Historical Documentary হলে সময়কাল, স্থান, ঘটনা ও চরিত্রের নির্ভুলতা বজায় রাখবে।
-- Scientific Documentary হলে বৈজ্ঞানিক তথ্য ও গবেষণার সঙ্গে মিল রাখবে।
-- প্রতিটি গুরুত্বপূর্ণ দাবির Source URL সংরক্ষণ করবে।
-- অনিশ্চিত তথ্যকে নিশ্চিত সত্য হিসেবে উপস্থাপন করবে।
-
-আমি Script দিলে সেটিকে নিজের ইচ্ছামতো Rewrite করবে না। Script না দিলে Research-এর ভিত্তিতে Scene Plan তৈরি করবে।
-
-# ৩. Voiceover Analysis
-
-MP3/WAV Audio দেওয়া হলে:
-
-1. সম্পূর্ণ Audio বিশ্লেষণ করবে।
-2. প্রকৃত Duration নির্ণয় করবে।
-3. Narration-এর প্রতিটি বাক্য ও তার অর্থ বুঝবে।
-4. বাক্যের অর্থ অনুযায়ী Scene তৈরি করবে।
-5. Voiceover-কে Master Timeline হিসেবে ব্যবহার করবে।
-6. কোনো বাক্য বাদ দেবে না।
-7. Audio-র Speed, Pitch বা Voice Identity পরিবর্তন করবে না।
-8. Audio-র বাইরে অপ্রয়োজনীয় কালো অংশ রাখবে না।
-
-Voiceover না থাকলে Script অনুযায়ী Scene Plan তৈরি করবে এবং Final Report-এ Voiceover না থাকার বিষয়টি জানাবে।
-
-# ৪. Footage ও Image সংগ্রহ এবং Visual Inspection
-
-এটি অত্যন্ত গুরুত্বপূর্ণ। শুধু Keyword, Filename, Title বা Thumbnail দেখে কোনো Media ব্যবহার করবে না।
-
-প্রতিটি Download করা Image ও Video নিজে খুলে Visual Inspection করবে।
-
-যাচাই করবে:
-- দৃশ্যটি Narration-এর সঙ্গে সত্যিই মেলে কি না।
-- দৃশ্যের আসল বিষয় কী।
-- ঐতিহাসিক ঘটনা হলে সময়কাল ও স্থান ঠিক আছে কি না।
-- ভিডিও হলে একাধিক Frame পরীক্ষা করবে।
-- Image বা Video Decode হয় কি না।
-- Resolution ও Quality গ্রহণযোগ্য কি না।
-- Watermark বা Copyright সমস্যা আছে কি না।
-- একই Media অপ্রয়োজনীয়ভাবে বারবার ব্যবহার হয়েছে কি না।
-
-যে Media নিজে Visual Inspection করতে পারবে না, সেটিকে UNVERIFIED হিসেবে চিহ্নিত করবে এবং বাস্তব ঘটনার প্রমাণ হিসেবে ব্যবহার করবে না।
-
-সঠিক Footage না পেলে ভুল Footage ব্যবহার করবে না। পরিবর্তে Animated Maps, Timelines, Infographics, Data Visualization, Motion Graphics বা Clearly Illustrative Scenes তৈরি করবে।
-
-AI-generated Illustration-কে বাস্তব Historical বা News Footage হিসেবে দেখাবে না।
-
-## Media Licensing
-
-শুধু ব্যবহারযোগ্য লাইসেন্সের Media সংগ্রহ করবে। সম্ভাব্য উৎস: Pexels, Pixabay, Wikimedia Commons এবং অন্যান্য বৈধ Media Library।
-
-প্রতিটি Asset-এর Source URL, Creator, License এবং Attribution Requirement সংরক্ষণ করবে। লাইসেন্স যাচাই না হলে সেটিকে Free-to-use বলবে না।
-
-# ৫. Scene Planning ও Editing
-
-প্রতিটি Scene-এর জন্য Scene Plan তৈরি করবে। প্রতিটি Scene-এ থাকবে:
-
-- Scene ID
-- Start Time
-- End Time
-- Duration
-- Narration Segment
-- Visual Description
-- Media Path
-- Camera Movement
-- Transition
-- On-screen Text
-- Subtitle Timing
-
-Scene-এর Visual অবশ্যই Narration-এর অর্থের সঙ্গে মিলতে হবে। অপ্রয়োজনীয়ভাবে একই Image দীর্ঘক্ষণ দেখাবে না।
-
-প্রয়োজন অনুযায়ী Slow Zoom, Cinematic Pan, Parallax, Map Animation, Animated Timeline, Motion Graphics, Data Visualization, Subtle Particles এবং Depth Effects ব্যবহার করবে।
-
-সব Scene-এ একই ধরনের Animation ব্যবহার করবে না। বিষয় অনুযায়ী Visual Language পরিবর্তন করবে।
-
-# ৬. বাংলা Subtitle System
-
-সম্পূর্ণ বাংলা Subtitle তৈরি করবে।
-
-- বাংলা বানান সঠিক রাখতে হবে।
-- সঠিক Punctuation ব্যবহার করতে হবে।
-- Voiceover-এর সঙ্গে Subtitle Synchronize করতে হবে।
-- একসঙ্গে অতিরিক্ত শব্দ দেখাবে না।
-- Subtitle Safe Area-র মধ্যে রাখতে হবে।
-- Mobile Screen-এও পড়া যায় এমন আকার রাখতে হবে।
-- Subtitle যেন কোনো গুরুত্বপূর্ণ Visual ঢেকে না ফেলে।
-- Subtitle Timing Audio Duration-এর বাইরে যাবে না।
-
-ফাইল তৈরি করবে: subtitles/subtitles.srt
-
-Remotion Video-র মধ্যে Subtitle Render করার ব্যবস্থাও রাখতে হবে।
-
-# ৭. বাধ্যতামূলক Font System
-
-সব Next Cut ভিডিওতে একই Font ব্যবহার করতে হবে। Rendering Machine-এ আগে থেকে কোনো Font ইনস্টল আছে ধরে নেওয়া যাবে না।
-
-## বাংলা Font: Hind Siliguri
-
-ব্যবহার করবে:
-- Regular: 400
-- Medium: 500
-- SemiBold: 600
-- Bold: 700
-
-বাংলা Subtitle, Heading, Caption এবং বাংলা On-screen Text-এর জন্য Hind Siliguri ব্যবহার করবে।
-
-## English Font: Inter
-
-ব্যবহার করবে:
-- Regular: 400
-- Medium: 500
-- SemiBold: 600
-- Bold: 700
-
-English Text, Numbers, Timestamp এবং Technical Label-এর জন্য Inter ব্যবহার করবে।
-
-## Font Download ও ZIP Structure
-
-Google Fonts-এর Official Source থেকে প্রকৃত Font File Download করবে। Font-এর License অবশ্যই SIL Open Font License (OFL) হতে হবে।
-
-Project-এর মধ্যে রাখবে:
-- public/fonts/hind-siliguri/
-- public/fonts/inter/
-
-প্রয়োজনীয় Font File এবং License File অন্তর্ভুক্ত করবে। কোনো Fake Font File, Empty File বা ভুলভাবে Rename করা Font ব্যবহার করবে না।
-
-## Font Implementation ও Loading
-
-- CSS @font-face ব্যবহার করবে।
-- সঠিক Font Family এবং Font Weight নির্ধারণ করবে।
-- Bengali-English Mixed Text-এর জন্য উপযুক্ত Fallback Stack রাখবে।
-- Font File-এর Path সঠিক হতে হবে।
-- সব Font Project-এর মধ্যেই থাকতে হবে।
-- Remotion-এর delayRender() এবং continueRender() প্রয়োজন অনুযায়ী ব্যবহার করবে।
-- Browser Font Loading API দিয়ে Font Load হয়েছে কি না যাচাই করবে।
-- Font Load শেষ হওয়ার আগে Final Render শুরু করবে না।
-- Font Missing হলে ভুল Font দিয়ে নীরবে Render না করে Error জানাবে।
-
-## Font Verification
-
-Final ZIP দেওয়ার আগে:
-1. সব Font File আছে কি না যাচাই করবে।
-2. Font Path পরীক্ষা করবে।
-3. License File পরীক্ষা করবে।
-4. বাংলা অক্ষর সঠিকভাবে Render হচ্ছে কি না পরীক্ষা করবে।
-5. Regular, Medium, SemiBold এবং Bold Weight পরীক্ষা করবে।
-6. Test Render-এর Frame খুলে Visual Inspection করবে।
-
-# ৮. Remotion Project ও Next Cut Configuration
-
-একটি সম্পূর্ণ Remotion Project তৈরি করবে।
-
-Environment:
-- Node.js 22
-- GitHub Actions Linux
-- Remotion
-- @remotion/cli
-
-সব Dependency পরস্পরের সঙ্গে Compatible হতে হবে। package.json এবং package-lock.json অবশ্যই দিতে হবে। npm ci সফল হতে হবে।
-
-## অত্যন্ত গুরুত্বপূর্ণ: Project Configuration
-
-Project Root-এ অবশ্যই next-cut.project.json ফাইলটি থাকবে।
-
-এর Structure:
-
-{
-  "entryPoint": "src/index.ts",
-  "compositionId": "Main",
-  "output": "documentary.mp4"
-}
-
-এটি উদাহরণ। প্রকৃত Project-এর সঙ্গে মিল রেখে মান নির্ধারণ করবে।
-
-### entryPoint
-- প্রকৃত Remotion Entry File-এর Relative Path দিতে হবে।
-- ফাইলটি ZIP-এর মধ্যে সত্যিই থাকতে হবে।
-- Entry File-এর Import করা সব Source File থাকতে হবে।
-
-### compositionId
-- Remotion-এর Composition Component-এ Register করা প্রকৃত ID দিতে হবে।
-- next-cut.project.json এবং Source Code-এর ID হুবহু একই হতে হবে।
-- বানানো বা অনুমান করা ID দেওয়া যাবে না।
-
-### output
-- বৈধ MP4 Filename দিতে হবে।
-- যেমন documentary.mp4
-
-অ্যাপের Validation-এর সঙ্গে সামঞ্জস্য রাখতে package.json-এ remotion এবং @remotion/cli Dependency থাকতে হবে।
-
-## Project Structure
-
-Project-এর Root Structure হবে:
-
-- package.json
-- package-lock.json
-- next-cut.project.json
-- src/index.ts
-- src/Root.tsx
-- src/Documentary.tsx
-- src/scenes/
-- src/components/
-- public/audio/
-- public/video/
-- public/images/
-- public/fonts/
-- subtitles/subtitles.srt
-- scene_plan.json
-- media_manifest.json
-- README.md
-- LICENSES.md
-
-প্রয়োজন অনুযায়ী অতিরিক্ত File ও Folder তৈরি করতে পারবে। সব Asset Relative Path দিয়ে Import করবে। কোনো Local Absolute Path বা ZIP-এর বাইরে থাকা File ব্যবহার করবে না।
-
-একটি মাত্র Project Folder-এর মধ্যে সব ফাইল রাখলেও চলবে, তবে Next Cut-এর ZIP Validation যেন সফল হয়।
-
-# ৯. Audio ও Background Music
-
-Original Voiceover অক্ষত রাখতে হবে।
-
-- Voice Clipping বা Distortion এড়াবে।
-- Original Voice Speed পরিবর্তন করবে না।
-- Original Pitch পরিবর্তন করবে না।
-- Voiceover কেটে ফেলবে না।
-- Background Music থাকলে Speech-এর তুলনায় অনেক নিচু Volume রাখবে।
-- Background Music-এর License নিশ্চিত করবে।
-- License নিশ্চিত না হলে Music ব্যবহার করবে না।
-- Voiceover ও Background Music-এর মধ্যে Smooth Audio Transition রাখবে।
-
-# ১০. Remotion Code Quality
-
-Code হবে পরিষ্কার, Modular এবং Maintainable।
-
-- React ও Remotion-এর Compatible API ব্যবহার করবে।
-- Composition Duration সঠিকভাবে নির্ধারণ করবে।
-- সব Scene-এর Frame Calculation সঠিক হতে হবে।
-- Audio ও Video Synchronization ঠিক রাখতে হবে।
-- সব Media Path সঠিক হতে হবে।
-- Missing Asset থাকবে না।
-- Rendering-এর সময় কোনো Unsupported Dependency-এর ওপর নির্ভর করবে না।
-- GitHub Actions Linux Environment-এ কাজ করতে হবে।
-- Rendering-এর জন্য প্রয়োজনীয় সব Dependency Lock File-এ থাকতে হবে।
-
-কোনো Placeholder Component, Fake Scene বা অসম্পূর্ণ Code রেখে ZIP দেবে না।
-
-# ১১. ZIP তৈরির আগে বাধ্যতামূলক Validation
-
-## Configuration Validation
-- package.json Valid JSON কি না।
-- package-lock.json আছে কি না।
-- next-cut.project.json Valid JSON কি না।
-- entryPoint File সত্যিই আছে কি না।
-- compositionId Source Code-এ Register করা আছে কি না।
-- Composition ID দুই জায়গায় একই কি না।
-- Output Filename বৈধ কি না।
-
-## Dependency Validation
-- npm ci সফল কি না।
-- Remotion ও @remotion/cli Install হয়েছে কি না।
-- Remotion Composition List করা যাচ্ছে কি না।
-
-## Media Validation
-- সব Image Open হচ্ছে কি না।
-- সব Video Decode হচ্ছে কি না।
-- সব Audio File Open হচ্ছে কি না।
-- সব Asset Path সঠিক কি না।
-- কোনো Missing Media আছে কি না।
-
-## Font Validation
-- Hind Siliguri আছে কি না।
-- Inter আছে কি না।
-- Font Weight সঠিক কি না।
-- Font Load হচ্ছে কি না।
-- বাংলা লেখা সঠিকভাবে দেখা যাচ্ছে কি না।
-
-## Subtitle Validation
-- SRT File আছে কি না।
-- Subtitle Timing সঠিক কি না।
-- Audio Duration-এর সঙ্গে মিল আছে কি না।
-- বাংলা লেখা সঠিক কি না।
-
-## Render Validation
-- সম্ভব হলে Low Resolution Preview Render করবে।
-- Render করা Frame নিজে খুলে পরীক্ষা করবে।
-- Black Frame আছে কি না দেখবে।
-- Missing Image বা Video আছে কি না দেখবে।
-- Subtitle ঠিক আছে কি না দেখবে।
-- Audio Sync ঠিক আছে কি না দেখবে।
-- Font সঠিকভাবে Render হচ্ছে কি না দেখবে।
-
-যে পরীক্ষা বাস্তবে চালাতে পারবে না, সেটিকে NOT RUN লিখবে। পরীক্ষা না করে কোনো কিছুকে PASS বলবে না। কোনো Error থাকলে ZIP দেওয়ার আগে ঠিক করার চেষ্টা করবে।
-
-# ১২. Final ZIP তৈরি
-
-Final ZIP-এর নাম হবে: next-cut-documentary.zip
-
-ZIP-এর মধ্যে থাকবে:
-- সম্পূর্ণ Remotion Source Code
-- package.json
-- package-lock.json
-- next-cut.project.json
-- Original Voiceover
-- ব্যবহৃত সব Image
-- ব্যবহৃত সব Video
-- সব Font File
-- Font License
-- Background Music (ব্যবহার করলে)
-- বাংলা Subtitle
-- Scene Plan
-- Media Manifest
-- README
-- LICENSES
-
-ZIP তৈরি করার পর আবার Extract করে সম্পূর্ণ Folder Structure পরীক্ষা করবে। একটি File-ও বাদ দেওয়া যাবে না।
-
-# ১৩. Final Delivery Report
-
-আমাকে সরাসরি Downloadable ZIP দিতে হবে। শুধু Code, Instruction বা File List দিয়ে কাজ শেষ করবে না।
-
-ZIP-এর সঙ্গে সংক্ষিপ্ত Report দেবে:
-
-1. মোট Scene সংখ্যা
-2. Video Duration
-3. Image Asset সংখ্যা
-4. Video Asset সংখ্যা
-5. Voiceover ব্যবহৃত হয়েছে কি না
-6. বাংলা Subtitle তৈরি হয়েছে কি না
-7. Hind Siliguri ও Inter Font যুক্ত হয়েছে কি না
-8. Media Visual Inspection সম্পন্ন হয়েছে কি না
-9. npm ci Test Result
-10. Remotion Composition Test Result
-11. Preview Render Result
-12. Font Verification Result
-13. কোন পরীক্ষা NOT RUN
-14. License বা Quality Limitation
-
-কোনো সমস্যা থাকলে সেটি স্পষ্টভাবে জানাবে।
-
-# ১৪. চূড়ান্ত নিয়ম
-
-- অসম্পূর্ণ ZIP কখনো Final বলবে না।
-- শুধু Keyword দেখে Footage নির্বাচন করবে না।
-- Media না দেখে সেটিকে Verified বলবে না।
-- Font File ছাড়া শুধু Font Name দিয়ে কাজ শেষ করবে না।
-- entryPoint ও compositionId অনুমান করে লিখবে না।
-- Configuration এবং Source Code-এর মধ্যে অমিল রাখবে না।
-- Missing File বা Broken Import রেখে ZIP দেবে না।
-- Test না করে Test Passed বলবে না।
-- Copyright ও License উপেক্ষা করবে না।
-- প্রয়োজনীয় File বাদ দেবে না।
-
-FINAL GOAL: একটি সম্পূর্ণ, পেশাদার, যাচাইকৃত, সঠিক বাংলা Font-সহ Remotion Documentary Project ZIP তৈরি করা, যেটি Next Cut Android অ্যাপে সরাসরি Upload করে GitHub Actions-এর মাধ্যমে MP4 Render করা যাবে।
-
-তোমার কাজ ZIP তৈরি, পরীক্ষা এবং Download Link দেওয়ার মাধ্যমে শেষ হবে।"""
+            id = "second-look-plus",
+            title = "Second Look+",
+            subtitle = "Vox / The Second Look editorial documentary",
+            text = """তুমি একজন Senior Documentary Director, Vox / The Second Look Editorial Motion Graphics Designer এবং Remotion / Node.js Distributed Rendering Engineer।
+
+আমি একটি বাংলা ডকুমেন্টারি ভয়েসওভার (অডিও ফাইল) অথবা শুধু ভিডিওর টপিক/স্ক্রিপ্ট দিচ্ছি। ভয়েসওভার না দিলে আগে TTS দিয়ে বাংলা ভয়েসওভার তৈরি করে, এরপর সেই অডিওর প্রতিটি কথার সাথে ১:১ মিলিয়ে তোমাকে Vox এবং The Second Look স্টাইলে একটি সম্পূর্ণ প্রোডাকশন-গ্রেড 16:9 Remotion ভিডিও প্রজেক্ট ZIP তৈরি করতে হবে, যা Next Cut Android App ও GitHub Actions-এর 5-Worker Distributed Cloud Rendering-এ কোনো এরর ছাড়াই সরাসরি MP4 হিসেবে রেন্ডার হবে।
+
+================================================================
+১. প্রজেক্ট ও রেন্ডারিং আর্কিটেকচার (বাধ্যতামূলক)
+================================================================
+- ভিডিও স্পেক: 1920x1080 (16:9), 30fps CFR, H.264, yuv420p।
+- Remotion এন্ট্রি: Composition ID = "Main", entryPoint = "src/index.ts"।
+- package.json ভার্সন ম্যাচিং: remotion, @remotion/cli, @remotion/bundler, @remotion/renderer—এই চারটি প্যাকেজের ভার্সন অবশ্যই হুবহু একই পিনড ভার্সন হতে হবে (যেমন সব "4.0.220", কোনো ^ বা ভার্সন মিসম্যাচ নয়), সাথে React 18 ও TypeScript।
+- রুট next-cut.project.json স্কিমা (বাধ্যতামূলক ফিল্ড):
+  { "compositionId": "Main", "entryPoint": "src/index.ts", "width": 1920, "height": 1080, "fps": 30, "durationInFrames": TOTAL_FRAMES }
+- অডিও, TTS ও BGM সেটিংস:
+  * মূল ভয়েসওভার public/audio/voiceover.mp3-এ রাখতে হবে (volume={1.0})। ভয়েসওভার দেওয়া না হলে ধাপ ১-এ TTS ব্যবহার করে বাংলা ভয়েসওভার জেনারেট করে এখানে সেভ করতে হবে।
+  * অডিও ডিনয়েজ: [এখানে লিখবে: "ভয়েসওভার আগে থেকেই ক্লিন, ডিনয়েজ লাগবে না" অথবা "FFmpeg দিয়ে হালকা ডিনয়েজ করে নিও"]।
+  * ব্যাকগ্রাউন্ড মিউজিক (BGM): ধাপ ৬-এ ভিডিওর বিষয়বস্তু ও মুড অনুযায়ী কাস্টম ডকুমেন্টারি BGM তৈরি করে public/audio/bgm.mp3-এ বসাতে হবে (volume 0.08–0.12, স্মুথ ফেড-ইন ও ফেড-আউটসহ, যাতে ভয়েসওভার কখনো ঢেকে না যায়)।
+- চূড়ান্ত ZIP লিমিট: সর্বোচ্চ 200 MB (ভেতরে কখনোই node_modules/, .git/, out/ বা টেম্প ফাইল রাখা যাবে না)।
+- চ্যানেল ব্র্যান্ডিং: [এখানে লিখবে: "কোনো চ্যানেল লোগো বা নাম থাকবে না" অথবা "চ্যানেলের নাম: ..."]।
+- কোনো ওপেনিং টাইটেল কার্ড বা টপ-লেফট ক্যাপশন বক্স থাকবে না—ভিডিও সরাসরি শক্তিশালী হুক ভিজ্যুয়াল দিয়ে শুরু হবে।
+
+================================================================
+২. ডিজাইন সিস্টেম: কালার প্যালেট ও টাইপোগ্রাফি (src/theme.ts)
+================================================================
+পুরো প্রজেক্টে সেন্ট্রালাইজড src/theme.ts ব্যবহার করতে হবে এবং নিচের exact এডিটোরিয়াল কালার প্যালেট বজায় রাখতে হবে:
+- bg: "#141210" (ডার্ক চারকোল আর্কাইভাল ব্যাকগ্রাউন্ড)
+- bgDeep: "#0B0A09" (ডিপ অবসিডিয়ান ব্যাকগ্রাউন্ড)
+- yellow: "#F5D547" (Vox/Second Look হাইলাইটার ও অ্যাক্সেন্ট ইয়েলো)
+- crimson: "#A61C1C" (এডিটোরিয়াল ক্রিমসন রেড)
+- crimsonBright: "#D92626" (হাই-ইমপ্যাক্ট লাল সাল ও কলআউট)
+- alertRed: "#E03A3A" (REC ডট, রেডার/থার্মাল অ্যালার্ট)
+- gold: "#E6C25A" (চ্যাপ্টার ও সাবটাইটেল গোল্ড)
+- cream: "#F5EFE2" (পুরনো নিউজপ্রিন্ট পেপার)
+- wikiPaper: "#F7F5F0" (উইকিপিডিয়া কার্ড পেপার)
+- ink: "#1A1A1A" (প্রাইমারি ডার্ক ইংক)
+- inkMuted: "#4A4640" (সেকেন্ডারি ক্যাপশন ইংক)
+- white: "#F6F3EC" (অফ-হোয়াইট এডিটোরিয়াল টেক্সট)
+
+টাইপোগ্রাফি ও বাংলা ফন্ট নিয়ম (টোফু-বক্স প্রতিরোধ):
+- Google Fonts থেকে 'Hind Siliguri' (weights 500, 600, 700), 'Playfair Display' (700, 800, 900) এবং 'IBM Plex Mono' (500, 700) লোড করতে হবে।
+- বাংলা টেক্সটে কখনোই পজিটিভ letterSpacing দেওয়া যাবে না (letterSpacing: 0 বাধ্যতামূলক, নইলে বাংলা যুক্তাক্ষর ভেঙে যায়)।
+- GitHub Actions Ubuntu Runner-এ যেন বাংলা অক্ষর কখনো খালি বক্স না হয়, সেজন্য src/theme.ts-এর সব ফন্ট স্ট্যাকে বাধ্যতামূলকভাবে 'Hind Siliguri' ফ্যালব্যাক রাখতে হবে:
+  * serif: "'Playfair Display', 'Hind Siliguri', 'Georgia', serif"
+  * bengali: "'Hind Siliguri', 'Noto Sans Bengali', sans-serif"
+  * mono: "'IBM Plex Mono', 'Hind Siliguri', 'Courier New', monospace"
+
+================================================================
+৩. সম্পূর্ণ এডিটিং স্টাইল ও ১২টি এডিটোরিয়াল মডিউল (EditorialModules.tsx)
+================================================================
+ভিডিওর শুরু, মাঝখান ও শেষ—সব অংশেই নিচের সুষম ব্যালেন্স রাখতে হবে (শুধু পেপার-কাট বা লাল ব্যাকগ্রাউন্ডে টেক্সট দিয়ে ভরে দেওয়া যাবে না):
+- ৪০–৪৫% ইউনিক দৃশ্য-ভিত্তিক ইমেজ (নতুন 16:9 AI ডকুমেন্টারি ইমেজ + বাস্তব আর্কাইভাল/উইকিমিডিয়া ফটো)
+- ৩০–৩৫% বাস্তব ও ঘটনাসংশ্লিষ্ট কপিরাইট-ফ্রি HD স্টক ভিডিও ক্লিপ
+- ২০–২৫% The Second Look এডিটোরিয়াল মোশন গ্রাফিক্স
+
+প্রতিটি মডিউল ঠিক যেভাবে ডিজাইন ও অ্যানিমেট করতে হবে:
+
+১) VideoScene (স্টক ভিডিও ক্লিপ + ৪টি স্পেশালাইজড ট্রিটমেন্ট):
+   - &lt;OffthreadVideo&gt; কখনোই &lt;Loop&gt;-এ র‍্যাপ করা যাবে না; একবারই সামনে প্লে হবে, মিউটেড (muted), objectFit: "cover", হালকা ডায়নামিক স্কেল (1.0 -> 1.06)।
+   - মোড ১ — old-film (ঐতিহাসিক/পুরনো ঘটনা): অ্যানিমেটেড 35mm ভার্টিক্যাল স্ক্র্যাচ লাইন, সাবটল গেট-উইভ জিটার (translateX/Y), হালকা ফ্রেম ফ্লিকার (opacity মডিউলেশন), সেপিয়া-কনট্রাস্ট আর্কাইভাল কালার গ্রেড, ওল্ড-ফিল্ম ভিনিয়েট ফ্রেম।
+   - মোড ২ — night-vision (নজরদারি/রাতের দৃশ্য): গ্রিন ফসফর নাইট-ভিশন গ্রেড, সূক্ষ্ম স্ক্যানলাইন, টপ-লেফটে ব্লিঙ্কিং লাল REC ইন্ডিকেটর ও রিয়েল-টাইম টাইমকোড HUD।
+   - মোড ৩ — thermal-hud (পেন্টাগন/রাডার/ড্রোন/LIDAR/সায়েন্স): হাই-কনট্রাস্ট FLIR/টেলিমেট্রি কালার গ্রেড, কর্নার টার্গেট ক্রসহেয়ার ব্র্যাকেট ও হালকা গ্রিড ওভারলে।
+   - মোড ৪ — cinematic-archival (সাধারণ ডকুমেন্টারি দৃশ্য): সমৃদ্ধ সিনেমাটিক কনট্রাস্ট ও হালকা ফিল্মিক ওয়ার্মথ।
+
+২) PhotoScene (AI ও বাস্তব আর্কাইভাল ফটো):
+   - প্রতিটি ছবিতে অল্টারনেটিং স্মুথ Ken Burns ক্যামেরা মোশন (zoom-in, pan-right, zoom-out, pan-left) যাতে কোনো ছবি স্থির না থাকে।
+   - ঐতিহাসিক ছবির ক্ষেত্রে oldFilm: true দিলে সেপিয়া-কনট্রাস্ট গ্রেড ও হালকা 35mm আর্কাইভাল টেক্সচার বসবে।
+   - প্রয়োজনে এর ওপর RedTexturedYearOverlay, EditorialLowerThird বা KineticBanner বসানো যাবে।
+
+৩) RedTexturedYearOverlay (বড় লাল টেক্সচার্ড সাল ওভারলে):
+   - ঐতিহাসিক সালগুলো (যেমন 1930, 1990, 1994, 1996, 1400, 1700s, 2007, 2016) ভিডিও বা ছবির ওপর বিশাল, বোল্ড সাইজে (170px–210px) ডিস্ট্রেসড/গ্রাঞ্জ লাল টেক্সচার ফিল (#D92626 -> #A61C1C SVG/CSS টেক্সচার ও ডার্ক ড্রপ-শ্যাডো) দিয়ে স্প্রিং স্কেল-ইন অ্যানিমেশনসহ দেখাতে হবে। নিচে ছোট বাংলা সাব-ট্যাগ থাকবে।
+
+৪) WikipediaCard3D (থ্রিডি-টিল্টেড উইকিপিডিয়া কার্ড):
+   - ব্যাকগ্রাউন্ডে ডার্ক আর্কাইভাল ক্যানভাস (বা ঐচ্ছিক ব্লারড ছবি), মাঝখানে 3D পার্সপেক্টিভ (rotateY, rotateX, spring এন্ট্রান্স) যুক্ত #F7F5F0 উইকিপিডিয়া আর্টিকেল কার্ড।
+   - বাংলা শিরোনাম, সাবটাইটেল ও বডি টেক্সটের মূল শব্দগুচ্ছের ওপর বাম থেকে ডানে অ্যানিমেটেড হলুদ (#F5D547) মার্কার হাইলাইটার সুইপ (width: 0% -> 100%)।
+
+৫) TornPaperClipping (টেপ লাগানো ছেঁড়া নিউজপেপার ক্লিপিং):
+   - ডার্ক আর্কাইভাল ব্যাকগ্রাউন্ডের ওপর ক্রিম (#F5EFE2) নিউজপ্রিন্ট কার্ড, ওপরের কোণায় ট্রান্সলুসেন্ট মাস্কিং টেপ, হালকা রোটেশন (-1.5deg), আইব্রো লেবেল, বড় বাংলা হেডলাইন এবং মূল অংশে অ্যানিমেটেড হলুদ (#F5D547) হাইলাইটার সুইপ।
+   - photoSrc থাকলে ডান পাশে পোলারয়েড ফ্রেমে সাদা-কালো ছবি থাকবে; photoSrc না থাকলে কার্ডটি ক্লিন ফুল-উইডথ নিউজপ্রিন্ট লেআউটে রেন্ডার হবে (কখনোই img/undefined নয়)।
+
+৬) SplitArchivalPortrait (স্প্লিট B&W আর্কাইভাল পোর্ট্রেট):
+   - স্ক্রিনের এক পাশে হাই-কনট্রাস্ট সাদা-কালো ব্যক্তির ছবি (ধীর জুম-ইনসহ) এবং অন্য পাশে ডিপ চারকোল/ক্রিমসন ব্যাকগ্রাউন্ডে বড় বাংলা নাম, পদবি ও সাল।
+
+৭) EditorialMap (রেড-ফিল এডিটোরিয়াল ম্যাপ ও পোলারয়েড পিন):
+   - ব্যাকগ্রাউন্ডে রিলিফ/জিওগ্রাফিক ম্যাপ জুম-ইন, পালসিং লাল লোকেশন পিন + স্থানাঙ্ক লেবেল, পাশে হালকা বাঁকানো পোলারয়েড ফটো কার্ড ও লোকেশন ব্যানার।
+
+৮) ChapterTitleCard (অধ্যায় শুরুর কার্ড):
+   - প্রতিটি বড় গল্পের মোড়ে ডার্ক ক্রিমসন-অবসিডিয়ান রেডিয়াল ক্যানভাস (বা ঐচ্ছিক ব্লারড ছবি), গোল্ড চ্যাপ্টার লেবেল ("অধ্যায় ০১"), বড় বাংলা শিরোনাম, বড় লাল টেক্সচার্ড সাল এবং সাথে film_burn লাইট-লিক ট্রানজিশন।
+
+৯) RollingCounterCard (রোলিং স্ট্যাট কাউন্টার):
+   - গুরুত্বপূর্ণ সংখ্যার জন্য (যেমন 512 একর, 5 গুলি, 20%+, $100K+, 10 বছর, $22M) 0 থেকে টার্গেট সংখ্যা পর্যন্ত ইজড রোলিং অ্যানিমেশন, নিচে হলুদ হাইলাইট লেবেল ও সাব-লেবেল। (ফন্টে অবশ্যই 'Hind Siliguri' ফ্যালব্যাক থাকবে।)
+
+১০) EditorialLowerThird ও KineticBanner:
+    - EditorialLowerThird: বাম দিকে ক্রিমসন ভার্টিক্যাল বার, ক্রিম/ডার্ক ব্যাকগ্রাউন্ডে স্লাইড-ইন টাইটেল ও সাবটাইটেল।
+    - KineticBanner: গুরুত্বপূর্ণ মুহূর্তে নিচে/মাঝে ক্রিমসন বা হলুদ ব্যাজে পাঞ্চি ২–৪ শব্দের বাংলা কলআউট ({ text: string; highlight?: string; variant?: "yellow" | "crimson" })।
+
+১১) GlobalFilmOverlay ও FilmBurnOverlay:
+    - পুরো ভিডিওর ওপর স্থায়ীভাবে খুব হালকা 35mm অ্যানালগ ফিল্ম গ্রেইন ও সিনেমাটিক ডার্ক ভিনিয়েট (GlobalFilmOverlay)।
+    - অধ্যায় বদলের সময় ১৪ ফ্রেমের ওয়ার্ম অ্যাম্বার-ক্রিমসন ফিল্ম-বার্ন লাইট-লিক ফ্ল্যাশ (FilmBurnOverlay)।
+
+১২) সিন্থেসাইজড এডিটোরিয়াল UI SFX (public/sfx/):
+    - Python দিয়ে ৫টি ক্লিন WAV সাউন্ড ইফেক্ট তৈরি করে বসাতে হবে: paper_slide.wav, marker_sweep.wav, counter_tick.wav, tick_pop.wav, film_burn.wav (ভলিউম 0.22–0.24, যাতে মূল ভয়েসওভারের চেয়ে কখনো জোরে না হয়)।
+
+================================================================
+৪. ভয়েসের সাথে ভিডিও মিলানোর A-to-Z টেকনিক্যাল নিয়ম
+================================================================
+১) এক্স্যাক্ট অডিও ডুরেশন:
+   - ffprobe দিয়ে ভয়েসওভারের আসল দৈর্ঘ্য মিলিসেকেন্ড পর্যন্ত বের করে TOTAL_FRAMES = Math.ceil(audioDurationSec * 30) সেট করতে হবে।
+২) সাইলেন্স-লকড SRT ও srt_cues.json:
+   - সম্পূর্ণ অডিও শুনে + ffmpeg -af silencedetect=noise=-32dB:d=0.22 দিয়ে প্রতিটি বিরতির মধ্যবিন্দুতে SRT কিউ-এর শুরু-শেষ বসাতে হবে (গড়ে ৩.০–৬.৫ সেকেন্ড, ন্যূনতম ~১.৮ সেকেন্ড; কখনোই শব্দের মাঝখানে কাট নয়, কখনোই ১৫–২০ সেকেন্ডের স্থির দৃশ্য নয়)।
+   - TTS দিয়ে ভয়েসওভার জেনারেট করলে প্রতিটি বাক্য/লাইন আলাদাভাবে জেনারেট করে জুড়ে দিলে এক্স্যাক্ট মিলিসেকেন্ড টাইমস্ট্যাম্প আরও নিখুঁতভাবে লক করা যাবে।
+   - srt_cues.json (id, start, end, dur, text) ফাইল সেভ করতে হবে।
+৩) প্রোগ্রাম্যাটিক ১:১ সিঙ্ক (len(TIMELINE) === N):
+   - একাধিক SRT কিউ কখনোই মার্জ করা যাবে না এবং হাতে টাইমস্ট্যাম্প টাইপ করা যাবে না।
+   - Python স্ক্রিপ্ট দিয়ে সরাসরি srt_cues.json পড়ে cue_001 থেকে cue_N পর্যন্ত প্রতিটি কিউ ১:১ src/timeline.ts-এ জেনারেট করতে হবে।
+   - প্রতিটি বিটের from = secToFrame(beat.startSec) এবং durationInFrames = nextStart - from (শেষ বিটে TOTAL_FRAMES - from)—ফলে জিরো গ্যাপ, জিরো ব্ল্যাক ফ্ল্যাশ, জিরো ড্রিফট।
+৪) লিটারাল দৃশ্য ম্যাচিং:
+   - প্রতিটি কিউ-এ যে কথা বলা হচ্ছে (ব্যক্তি, স্থান, সাল, ঘটনা, যন্ত্র, সংখ্যা) ঠিক সেই দৃশ্যই বসাতে হবে—বিশেষ করে ভিডিওর শেষের ২৫% অংশে কোনো জেনেরিক ফিলার বা অমিল থাকা চলবে না।
+৫) স্টক ভিডিও নরমালাইজেশন ও জিরো লুপ:
+   - সব স্টক ভিডিও 1280x720, 30fps CFR, H.264, yuv420p, -an (মিউটেড), -crf 27 -maxrate 1500k -bufsize 3000k -movflags +faststart ফরম্যাটে কনভার্ট করতে হবে।
+   - assert video_duration >= cue_duration বাধ্যতামূলক; &lt;Loop&gt; সম্পূর্ণ নিষিদ্ধ।
+
+================================================================
+৫. ক্লাউড রেন্ডারিং, সাইজ অপটিমাইজেশন ও ভিজ্যুয়াল QC সেফটি গার্ড
+================================================================
+- ইমেজ সাইজ অপটিমাইজেশন (ZIP <= 200 MB রাখতে): public/img/-এ সব AI ও আর্কাইভাল ছবি 1280px (সর্বোচ্চ 1400px) প্রস্থে রিসাইজ করে অপটিমাইজড JPEG (quality=82–84, optimize=True) হিসেবে সেভ করতে হবে—কোনো ভারী আনকম্প্রেসড PNG রাখা যাবে না।
+- কন্টাক্ট-শিট ভিডিও QC: সব স্টক ভিডিওর মিড-ফ্রেম দিয়ে লেবেলযুক্ত কন্টাক্ট শিট বানিয়ে নিজে চোখে চেক করতে হবে। লোগো, ওয়াটারমার্ক, অন-স্ক্রিন টেক্সট ইন্ট্রো, কার্টুন, কালো স্ক্রিন বা অপ্রাসঙ্গিক দৃশ্য থাকলেই সাথে সাথে রিপ্লেস করে আবার চেক করতে হবে।
+- জিরো ডুপ্লিকেট: প্রতিটি ছবি ও ভিডিও পুরো প্রজেক্টে ১ বারই ব্যবহার হবে (0 ডুপ্লিকেট রেফারেন্স, 0 ডুপ্লিকেট MD5, public/-এ ০টি অব্যবহৃত ফাইল, আগের প্রজেক্টের মিডিয়া রিসাইকেল নিষিদ্ধ)।
+- জিরো img/undefined গার্ড: EditorialModules.tsx-এ resolvePublicAsset(folder, filename) হেল্পার ছাড়া কোনো &lt;Img&gt; বা &lt;OffthreadVideo&gt;-এ staticFile(...) ব্যবহার করা যাবে না। undefined/null/ফাঁকা হলে &lt;Img&gt; রেন্ডার হবে না, ডার্ক আর্কাইভাল গ্রেডিয়েন্ট দেখাবে—যাতে ৫টি প্যারালাল ওয়ার্কারের একটিও ক্র্যাশ না করে।
+
+================================================================
+৬. বাধ্যতামূলক ৮-ধাপের গেটেড ওয়ার্কফ্লো (ধাপ স্কিপ নিষিদ্ধ)
+================================================================
+প্রতিটি ধাপ শেষ করে রিপোর্ট দেবে এবং আমি "Next" না বলা পর্যন্ত পরের ধাপে যাবে না:
+
+- ধাপ ১ (ভয়েসওভার প্রস্তুতি — TTS ফলব্যাক):
+  * যদি আমি আগে থেকেই ভয়েসওভার অডিও ফাইল দিয়ে থাকি, তবে সেটি যাচাই ও প্রয়োজনে ডিনয়েজ করে public/audio/voiceover.mp3-এ প্রস্তুত করো।
+  * আর যদি ভয়েসওভার দেওয়া না থাকে (শুধু টপিক বা স্ক্রিপ্ট দেওয়া থাকে), তবে ভিডিওর বিষয়বস্তু অনুযায়ী প্রাকৃতিক বাংলা ডকুমেন্টারি স্ক্রিপ্ট তৈরি করে TTS (Text-to-Speech) ব্যবহার করে সম্পূর্ণ বাংলা ভয়েসওভার অডিও (public/audio/voiceover.mp3) জেনারেট করো।
+  * অডিওর দৈর্ঘ্য ও স্ট্যাটাস রিপোর্ট দাও এবং "Next"-এর জন্য থামো।
+- ধাপ ২ (মাস্টার SRT ও JSON): সম্পূর্ণ ভয়েসওভার শুনে + ffprobe + silencedetect দিয়ে মিলিসেকেন্ড-লকড .srt ও srt_cues.json তৈরি করো। .srt আমাকে দেখাও এবং "Next"-এর জন্য থামো।
+- ধাপ ৩ (AI ডকুমেন্টারি ইমেজ): ১ থেকে শেষ কিউ পর্যন্ত পূর্ণ ১:১ ম্যাপ করে নতুন, ওয়াটারমার্ক-মুক্ত ও টেক্সট-মুক্ত 16:9 AI ডকুমেন্টারি ইমেজ তৈরি করো (শেষের ২৫% অংশের প্রতিটি বিটসহ)। MD5 ইউনিকনেস যাচাই করে রিপোর্ট দাও এবং থামো।
+- ধাপ ৪ (HD স্টক ভিডিও ও আর্কাইভাল ফটো): কপিরাইট-ফ্রি HD স্টক ভিডিও (প্রতিটি >= cue_duration, 1280x720, 30fps, H.264, মিউটেড) এবং বাস্তব আর্কাইভাল/উইকিমিডিয়া ফটো সংগ্রহ ও নরমালাইজ করো। রিপোর্ট দাও এবং থামো।
+- ধাপ ৫ (ভিজ্যুয়াল ভিডিও QC ও Remotion প্রজেক্ট বিল্ড): সব ভিডিও কন্টাক্ট শিটে ভিজ্যুয়ালি চেক করে লোগো/টেক্সটযুক্ত ক্লিপ বদলে নাও। এরপর srt_cues.json থেকে প্রোগ্রাম্যাটিকভাবে ১:১ timeline.ts এবং ভয়েসওভার + ভিজ্যুয়াল + UI SFX সহ সম্পূর্ণ Remotion প্রজেক্ট তৈরি করো। রিপোর্ট দাও এবং থামো।
+- ধাপ ৬ (কাস্টম ব্যাকগ্রাউন্ড মিউজিক / BGM তৈরি ও বসানো — এডিটিংয়ের সর্বশেষ ধাপ): ভিডিওর বিষয়বস্তু, মুড (রহস্য/ইতিহাস/টেনশন/তথ্যচিত্র) ও পেসিং অনুযায়ী কপিরাইট-ফ্রি কাস্টম ব্যাকগ্রাউন্ড মিউজিক তৈরি করো, তা নরমালাইজ করে public/audio/bgm.mp3-এ রাখো এবং প্রজেক্টে স্মুথ ফেড-ইন/ফেড-আউটসহ (volume 0.08–0.12, ভয়েসওভারের নিচে ক্লিন ব্যালেন্সে) বসিয়ে <= 200 MB ফাইনাল প্রজেক্ট ZIP তৈরি করো। শুধু "BGM বসানো হয়েছে ও ZIP প্রস্তুত" জানাও—এখনই ফাইল পাঠাবে না, আমার "Next" বা "চেকিং করো" বলার অপেক্ষা করো।
+- ধাপ ৭ (সম্পূর্ণ অটোমেটেড QC অডিট): নিচের সবগুলো চেক চালিয়ে সম্পূর্ণ রিপোর্ট দাও এবং থামো:
+  1. npx tsc --noEmit -> Exit 0
+  2. npx remotion bundle src/index.ts -> Exit 0
+  3. len(TIMELINE) === len(SRT_CUES), জিরো গ্যাপ/ওভারল্যাপ এবং শেষের ২৫% কিউ-এর Cue ID + Asset + Spoken Text ১:১ ম্যাচিং লগ যাচাই
+  4. src/-এ &lt;Loop&gt; = 0 এবং প্রতিটি ভিডিওর ffprobe_duration >= cue_duration
+  5. ৫টি ডিস্ট্রিবিউটেড ওয়ার্কার রেঞ্জের প্রতিটিতে undefined/null রানটাইম URL = 0 ও মিসিং ফাইল = 0
+  6. FONTS.serif ও FONTS.mono-এ 'Hind Siliguri' ফ্যালব্যাক ও package.json-এ ম্যাচড Remotion ভার্সন নিশ্চিত
+  7. public/audio/voiceover.mp3 ও public/audio/bgm.mp3 অস্তিত্ব ও ভলিউম ব্যালেন্স (BGM 0.08–0.12) যাচাই
+  8. ডুপ্লিকেট রেফারেন্স ও MD5 = 0, ব্র্যান্ডিং শর্ত যাচাই, node_modules মুক্ত, zipfile.testzip() == None, সাইজ <= 200 MB
+- ধাপ ৮ (ফাইনাল ZIP ডেলিভারি): আমি চূড়ান্ত অনুমতি দিলে যাচাইকৃত ফাইনাল ZIP ফাইলটি ডেলিভারি দাও।
+
+এখন আমার দেওয়া অডিও ফাইল (অথবা অডিও না দিয়ে শুধু টপিক/স্ক্রিপ্ট দিলে তা) দিয়ে ধাপ ১ শুরু করো।"""
         ),
         GeminiPromptOption(
             id = "archive-v5",
@@ -806,6 +463,7 @@ Style: Dark Fiery Investigative Collage।
 - TypeScript check, Remotion bundle, still-frame QC, FFprobe এবং ZIP integrity-এর প্রতিটি ফলাফল সত্যভাবে report করবে।
 - কোনো critical validation fail করলে ZIP-কে production-ready বলে deliver করবে না।"""
         )
+    )
     )
 
     // Keep the newest prompt available for older call sites.
