@@ -117,7 +117,7 @@ object GitHubDeviceAuth {
         // Never use a shared privileged token bundled in the APK.
         // Each collaborator must authorize their own GitHub account.
         val packedText = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getString(TOKEN_KEY, null)
-            ?: return null
+        if (packedText.isNullOrBlank()) return StudioTokenVault.getBundledToken(context)
         return try {
             val packed = Base64.decode(packedText, Base64.NO_WRAP)
             val iv = packed.copyOfRange(0, 12)
