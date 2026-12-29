@@ -844,7 +844,7 @@ private fun HomePage(
                     Text(if (english) "A calmer way to turn projects into video." else "প্রজেক্ট থেকে ভিডিও তৈরির সহজ অভিজ্ঞতা।", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
                 Box(Modifier.size(46.dp).clip(RoundedCornerShape(16.dp)).background(MaterialTheme.colorScheme.primaryContainer), contentAlignment = Alignment.Center) {
-                    Icon(Icons.Rounded.MovieEdit, contentDescription = "Next Cut", tint = MaterialTheme.colorScheme.onPrimaryContainer, modifier = Modifier.size(25.dp))
+                    Icon(Icons.Rounded.Movie, contentDescription = "Next Cut", tint = MaterialTheme.colorScheme.onPrimaryContainer, modifier = Modifier.size(25.dp))
                 }
             }
         }
@@ -1613,7 +1613,7 @@ private fun SettingsPage(
         item {
             GlassPanel(Modifier.fillMaxWidth(), radius = 22) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    Icon(Icons.Rounded.GitHub, null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(22.dp)); Spacer(Modifier.width(10.dp))
+                    Icon(Icons.Rounded.Code, null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(22.dp)); Spacer(Modifier.width(10.dp))
                     Column(Modifier.weight(1f)) {
                         Text("GitHub", fontWeight = FontWeight.Bold, fontSize = 15.sp)
                         Text(if (githubConnected) (if (english) "Connected · cloud render enabled" else "সংযুক্ত · ক্লাউড রেন্ডার চালু") else (if (english) "Connect to upload and render projects" else "প্রজেক্ট আপলোড ও রেন্ডারের জন্য সংযুক্ত করো"), color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 11.sp)
