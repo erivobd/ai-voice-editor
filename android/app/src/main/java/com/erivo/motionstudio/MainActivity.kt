@@ -641,15 +641,66 @@ private fun GlassBottomBar(page: Int, dark: Boolean, english: Boolean, onSelect:
         Triple(Icons.Rounded.AutoAwesome, if (english) "Prompts" else "প্রম্পট", 3),
         Triple(Icons.Rounded.Settings, if (english) "Settings" else "সেটিংস", 4)
     )
-    val dockShape = RoundedCornerShape(27.dp)
-    Surface(Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 8.dp), color = MaterialTheme.colorScheme.surface.copy(alpha = 0.97f), shape = dockShape, border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant), tonalElevation = 4.dp, shadowElevation = 8.dp) {
-        Row(Modifier.fillMaxWidth().padding(5.dp), horizontalArrangement = Arrangement.spacedBy(3.dp), verticalAlignment = Alignment.CenterVertically) {
+
+    Surface(
+        modifier = Modifier
+            .fillMaxWidth()
+            .navigationBarsPadding()
+            .padding(horizontal = 16.dp, vertical = 8.dp),
+        shape = RoundedCornerShape(50),
+        color = MaterialTheme.colorScheme.surface,
+        contentColor = MaterialTheme.colorScheme.onSurface,
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+        tonalElevation = 3.dp,
+        shadowElevation = 10.dp
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(62.dp)
+                .padding(horizontal = 7.dp, vertical = 6.dp),
+            horizontalArrangement = Arrangement.spacedBy(4.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
             items.forEach { (icon, label, index) ->
                 val selected = page == index
                 val tint = if (selected) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurfaceVariant
-                Column(Modifier.weight(1f).heightIn(min = 52.dp).clip(RoundedCornerShape(19.dp)).background(if (selected) MaterialTheme.colorScheme.primary else Color.Transparent).clickable { onSelect(index) }.padding(vertical = 7.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                    Icon(icon, contentDescription = label, tint = tint, modifier = Modifier.size(19.dp))
-                    Text(label, color = tint, fontSize = 10.sp, fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium, maxLines = 1)
+                Box(
+                    modifier = Modifier
+                        .weight(if (selected) 1.75f else 0.82f)
+                        .fillMaxHeight()
+                        .clip(RoundedCornerShape(50))
+                        .background(if (selected) MaterialTheme.colorScheme.primary else Color.Transparent)
+                        .clickable(onClick = { onSelect(index) })
+                        .animateContentSize(animationSpec = tween(durationMillis = 220)),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Row(
+                        modifier = Modifier.padding(horizontal = if (selected) 10.dp else 0.dp),
+                        horizontalArrangement = Arrangement.Center,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Icon(
+                            imageVector = icon,
+                            contentDescription = label,
+                            tint = tint,
+                            modifier = Modifier.size(21.dp)
+                        )
+                        AnimatedVisibility(visible = selected) {
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Spacer(Modifier.width(7.dp))
+                                Text(
+                                    text = label,
+                                    color = tint,
+                                    fontSize = 11.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    maxLines = 1,
+                                    softWrap = false,
+                                    overflow = TextOverflow.Clip
+                                )
+                            }
+                        }
+                    }
                 }
             }
         }
