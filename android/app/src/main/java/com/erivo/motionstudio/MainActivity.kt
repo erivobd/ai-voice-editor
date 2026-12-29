@@ -903,324 +903,199 @@ private fun HomePage(
         Triple(Icons.Rounded.Movie, if (english) "Render" else "রেন্ডার", if (english) "Build video" else "ভিডিও তৈরি"),
         Triple(Icons.Rounded.DoneAll, if (english) "Export" else "এক্সপোর্ট", if (english) "Ready MP4" else "MP4 প্রস্তুত")
     )
-
     LazyColumn(
-        Modifier.fillMaxSize().padding(horizontal = 16.dp),
-        contentPadding = PaddingValues(top = 16.dp, bottom = 30.dp),
-        verticalArrangement = Arrangement.spacedBy(15.dp)
+        Modifier.fillMaxSize().padding(horizontal = 17.dp),
+        contentPadding = PaddingValues(top = 17.dp, bottom = 34.dp),
+        verticalArrangement = Arrangement.spacedBy(17.dp)
     ) {
         item {
-            Row(
-                Modifier.fillMaxWidth().padding(horizontal = 2.dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                    Text(
-                        if (english) "NEXT CUT  /  CREATOR STUDIO" else "NEXT CUT  /  ক্রিয়েটর স্টুডিও",
-                        color = NextCutPalette.Cyan, fontSize = 10.sp,
-                        fontWeight = FontWeight.ExtraBold, letterSpacing = 1.35.sp
-                    )
-                    Text(
-                        if (english) "Your next story starts here." else "তোমার পরের গল্প এখান থেকেই।",
-                        fontSize = 25.sp, lineHeight = 31.sp, fontWeight = FontWeight.ExtraBold,
-                        color = MaterialTheme.colorScheme.onBackground
-                    )
-                    Text(
-                        if (english) "A focused workspace for every video." else "প্রতিটি ভিডিওর জন্য গোছানো একটি স্টুডিও।",
-                        fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(7.dp)) {
+                        Box(Modifier.size(8.dp).clip(CircleShape).background(NextCutPalette.Cyan))
+                        Text("NEXT CUT  /  CREATOR SPACE", color = NextCutPalette.Cyan, fontSize = 9.sp, fontWeight = FontWeight.ExtraBold, letterSpacing = 1.5.sp)
+                    }
+                    Text(if (english) "Make something\ngreat today." else "আজ তৈরি হোক\nদারুণ কিছু।",
+                        fontSize = 30.sp, lineHeight = 34.sp, fontWeight = FontWeight.ExtraBold,
+                        letterSpacing = (-0.7).sp, color = MaterialTheme.colorScheme.onBackground)
+                    Text(if (english) "Your personal video production desk." else "তোমার ভিডিও তৈরির নিজস্ব ওয়ার্কস্পেস।",
+                        fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
-                Box(
-                    Modifier.size(50.dp).clip(RoundedCornerShape(17.dp))
-                        .background(Brush.linearGradient(listOf(NextCutPalette.Blue, NextCutPalette.Cyan))),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Icon(Icons.Rounded.MovieFilter, contentDescription = "Next Cut", tint = Color(0xFF071421), modifier = Modifier.size(27.dp))
+                Surface(shape = RoundedCornerShape(19.dp), color = NextCutPalette.SurfaceElevated,
+                    border = BorderStroke(1.dp, NextCutPalette.Border)) {
+                    Icon(Icons.Rounded.MovieFilter, "Next Cut", tint = NextCutPalette.Cyan,
+                        modifier = Modifier.padding(14.dp).size(28.dp))
                 }
             }
         }
-
         item {
-            Surface(
-                Modifier.fillMaxWidth(),
-                shape = RoundedCornerShape(26.dp),
-                color = Color.Transparent,
-                border = BorderStroke(1.dp, NextCutPalette.Blue.copy(alpha = 0.35f))
-            ) {
-                Box(
-                    Modifier.background(
-                        Brush.linearGradient(
-                            listOf(
-                                Color(0xFF1A3A59),
-                                Color(0xFF172B43),
-                                MaterialTheme.colorScheme.surface
-                            )
-                        )
-                    )
-                ) {
-                    Column(Modifier.padding(17.dp), verticalArrangement = Arrangement.spacedBy(13.dp)) {
+            Surface(Modifier.fillMaxWidth(), shape = RoundedCornerShape(28.dp), color = Color.Transparent,
+                border = BorderStroke(1.dp, NextCutPalette.Cyan.copy(alpha = 0.32f))) {
+                Box(Modifier.background(Brush.linearGradient(listOf(
+                    Color(0xFF183A50), Color(0xFF172B42), NextCutPalette.Surface
+                )))) {
+                    Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(15.dp)) {
                         Row(verticalAlignment = Alignment.CenterVertically) {
-                            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                                Text(
-                                    if (english) "STUDIO WORKSPACE" else "স্টুডিও ওয়ার্কস্পেস",
-                                    color = NextCutPalette.Cyan, fontSize = 9.sp,
-                                    fontWeight = FontWeight.ExtraBold, letterSpacing = 1.4.sp
-                                )
-                                Text(
-                                    if (english) "Create a new video" else "নতুন ভিডিও তৈরি করো",
-                                    color = Color.White, fontSize = 19.sp, fontWeight = FontWeight.Bold
-                                )
+                            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                                Text(if (english) "NEW PROJECT" else "নতুন প্রজেক্ট", color = NextCutPalette.Cyan,
+                                    fontSize = 9.sp, fontWeight = FontWeight.ExtraBold, letterSpacing = 1.4.sp)
+                                Text(if (english) "Your next video starts here" else "তোমার পরের ভিডিও এখান থেকেই শুরু",
+                                    color = Color.White, fontSize = 18.sp, fontWeight = FontWeight.Bold)
+                                Text(if (english) "Bring your ZIP package into the studio." else "তোমার ZIP প্যাকেজটি স্টুডিওতে নিয়ে আসো।",
+                                    color = Color(0xFFB7CADD), fontSize = 10.sp)
                             }
-                            Surface(shape = CircleShape, color = Color.White.copy(alpha = 0.10f)) {
-                                Icon(
-                                    Icons.Rounded.AutoAwesome, null, tint = NextCutPalette.Cyan,
-                                    modifier = Modifier.padding(10.dp).size(20.dp)
-                                )
+                            Box(Modifier.size(44.dp).clip(RoundedCornerShape(15.dp))
+                                .background(Color.White.copy(alpha = 0.09f)), contentAlignment = Alignment.Center) {
+                                Icon(Icons.Rounded.AutoAwesome, null, tint = NextCutPalette.Cyan, modifier = Modifier.size(23.dp))
                             }
                         }
-
-                        Surface(
-                            Modifier.fillMaxWidth().clickable(enabled = !rendering) { onPick() },
-                            shape = RoundedCornerShape(18.dp),
-                            color = Color(0xFF0D1B2B).copy(alpha = 0.78f),
-                            border = BorderStroke(1.dp, Color.White.copy(alpha = 0.12f))
-                        ) {
-                            Row(Modifier.padding(13.dp), verticalAlignment = Alignment.CenterVertically) {
-                                Box(
-                                    Modifier.size(46.dp).clip(RoundedCornerShape(14.dp))
-                                        .background(NextCutPalette.Blue.copy(alpha = 0.16f)),
-                                    contentAlignment = Alignment.Center
-                                ) {
-                                    Icon(
-                                        if (zipName == null) Icons.Rounded.FolderZip else Icons.Rounded.CheckCircle,
-                                        null, tint = NextCutPalette.Blue, modifier = Modifier.size(24.dp)
-                                    )
+                        Surface(Modifier.fillMaxWidth().clickable(enabled = !rendering) { onPick() },
+                            shape = RoundedCornerShape(19.dp), color = Color(0xFF091A2A).copy(alpha = 0.72f),
+                            border = BorderStroke(1.dp, Color.White.copy(alpha = 0.14f))) {
+                            Row(Modifier.padding(14.dp), verticalAlignment = Alignment.CenterVertically) {
+                                Box(Modifier.size(48.dp).clip(RoundedCornerShape(15.dp))
+                                    .background(NextCutPalette.Blue.copy(alpha = 0.17f)), contentAlignment = Alignment.Center) {
+                                    Icon(if (zipName == null) Icons.Rounded.FolderZip else Icons.Rounded.CheckCircle,
+                                        null, tint = NextCutPalette.Cyan, modifier = Modifier.size(25.dp))
                                 }
-                                Spacer(Modifier.width(11.dp))
-                                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                                    Text(
-                                        zipName ?: if (english) "Choose project ZIP" else "প্রজেক্ট ZIP নির্বাচন করো",
+                                Spacer(Modifier.width(12.dp))
+                                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                                    Text(zipName ?: if (english) "Choose project ZIP" else "প্রজেক্ট ZIP নির্বাচন করো",
                                         color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.Bold,
-                                        maxLines = 2, overflow = TextOverflow.Ellipsis
-                                    )
-                                    Text(
-                                        if (zipName == null) (if (english) "Browse files · ZIP package" else "ফাইল থেকে ZIP প্যাকেজ বেছে নাও")
+                                        maxLines = 2, overflow = TextOverflow.Ellipsis)
+                                    Text(if (zipName == null) (if (english) "Browse files · ZIP package" else "ফোন থেকে ZIP প্যাকেজ বেছে নাও")
                                         else (if (english) "Project package selected" else "প্রজেক্ট প্যাকেজ নির্বাচিত"),
-                                        color = Color(0xFFB8C9DC), fontSize = 10.sp
-                                    )
+                                        color = Color(0xFFB7CADD), fontSize = 10.sp)
                                 }
-                                Icon(Icons.Rounded.ChevronRight, null, tint = Color(0xFFB8C9DC))
+                                Icon(Icons.Rounded.ChevronRight, null, tint = Color(0xFFB7CADD))
                             }
                         }
-
                         if (zipName == null) {
-                            Button(
-                                onClick = onPick, enabled = !rendering,
-                                modifier = Modifier.fillMaxWidth().height(49.dp),
-                                shape = RoundedCornerShape(15.dp),
-                                colors = ButtonDefaults.buttonColors(
-                                    containerColor = NextCutPalette.Blue,
-                                    contentColor = Color(0xFF071421)
-                                )
-                            ) {
-                                Icon(Icons.Rounded.Add, null)
-                                Spacer(Modifier.width(7.dp))
+                            Button(onClick = onPick, enabled = !rendering,
+                                modifier = Modifier.fillMaxWidth().height(51.dp), shape = RoundedCornerShape(16.dp),
+                                colors = ButtonDefaults.buttonColors(containerColor = NextCutPalette.Cyan, contentColor = Color(0xFF071421))) {
+                                Icon(Icons.Rounded.Add, null); Spacer(Modifier.width(8.dp))
                                 Text(if (english) "Select project ZIP" else "প্রজেক্ট ZIP নির্বাচন করো", fontWeight = FontWeight.ExtraBold)
                             }
                         } else {
                             Row(horizontalArrangement = Arrangement.spacedBy(9.dp)) {
-                                OutlinedButton(
-                                    onClick = onPick, enabled = !rendering,
-                                    modifier = Modifier.weight(1f).height(47.dp),
-                                    shape = RoundedCornerShape(14.dp),
-                                    border = BorderStroke(1.dp, Color.White.copy(alpha = 0.28f)),
-                                    colors = ButtonDefaults.outlinedButtonColors(contentColor = Color.White)
-                                ) {
-                                    Icon(Icons.Rounded.SwapHoriz, null)
-                                    Spacer(Modifier.width(5.dp))
-                                    Text(if (english) "Change" else "বদলাও", fontSize = 12.sp)
+                                OutlinedButton(onClick = onPick, enabled = !rendering, modifier = Modifier.weight(1f).height(48.dp),
+                                    shape = RoundedCornerShape(15.dp), border = BorderStroke(1.dp, Color.White.copy(alpha = 0.3f)),
+                                    colors = ButtonDefaults.outlinedButtonColors(contentColor = Color.White)) {
+                                    Icon(Icons.Rounded.SwapHoriz, null); Spacer(Modifier.width(5.dp))
+                                    Text(if (english) "Change" else "বদলাও")
                                 }
-                                Button(
-                                    onClick = onValidate, enabled = !validating && !rendering,
-                                    modifier = Modifier.weight(1.25f).height(47.dp),
-                                    shape = RoundedCornerShape(14.dp),
-                                    colors = ButtonDefaults.buttonColors(
-                                        containerColor = NextCutPalette.Blue,
-                                        contentColor = Color(0xFF071421)
-                                    )
-                                ) {
+                                Button(onClick = onValidate, enabled = !validating && !rendering,
+                                    modifier = Modifier.weight(1.3f).height(48.dp), shape = RoundedCornerShape(15.dp),
+                                    colors = ButtonDefaults.buttonColors(containerColor = NextCutPalette.Cyan, contentColor = Color(0xFF071421))) {
                                     if (validating) CircularProgressIndicator(Modifier.size(16.dp), strokeWidth = 2.dp)
                                     else Icon(Icons.Rounded.Verified, null)
-                                    Spacer(Modifier.width(5.dp))
-                                    Text(if (validating) (if (english) "Checking…" else "যাচাই হচ্ছে…") else (if (english) "Validate ZIP" else "ZIP যাচাই"), fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                                    Spacer(Modifier.width(6.dp))
+                                    Text(if (validating) (if (english) "Checking…" else "যাচাই হচ্ছে…")
+                                        else (if (english) "Validate ZIP" else "ZIP যাচাই"), fontSize = 12.sp, fontWeight = FontWeight.Bold)
                                 }
                             }
                             validation?.let {
-                                Text(
-                                    it,
-                                    color = if (validProject) Color(0xFF8FE4C1) else Color(0xFFFFA6A6),
-                                    fontSize = 10.sp, lineHeight = 15.sp
-                                )
+                                Text(it, color = if (validProject) Color(0xFF91E8C4) else Color(0xFFFFA6A6),
+                                    fontSize = 10.sp, lineHeight = 15.sp)
                             }
                             if (validProject) {
-                                Button(
-                                    onClick = onStartRender, enabled = !rendering && githubConnected,
-                                    modifier = Modifier.fillMaxWidth().height(49.dp),
-                                    shape = RoundedCornerShape(15.dp),
-                                    colors = ButtonDefaults.buttonColors(
-                                        containerColor = NextCutPalette.Cyan,
-                                        contentColor = Color(0xFF071421)
-                                    )
-                                ) {
-                                    Icon(Icons.Rounded.CloudUpload, null)
-                                    Spacer(Modifier.width(8.dp))
-                                    Text(
-                                        if (rendering) (if (english) "Rendering…" else "রেন্ডার হচ্ছে…")
-                                        else if (english) "Start cloud render" else "ক্লাউড রেন্ডার শুরু",
-                                        fontWeight = FontWeight.ExtraBold
-                                    )
+                                Button(onClick = onStartRender, enabled = !rendering && githubConnected,
+                                    modifier = Modifier.fillMaxWidth().height(51.dp), shape = RoundedCornerShape(16.dp),
+                                    colors = ButtonDefaults.buttonColors(containerColor = NextCutPalette.Blue, contentColor = Color(0xFF071421))) {
+                                    Icon(Icons.Rounded.CloudUpload, null); Spacer(Modifier.width(8.dp))
+                                    Text(if (rendering) (if (english) "Rendering…" else "রেন্ডার হচ্ছে…")
+                                        else if (english) "Start cloud render" else "ক্লাউড রেন্ডার শুরু", fontWeight = FontWeight.ExtraBold)
                                 }
                             }
                         }
-                        if (!githubConnected) {
-                            Text(
-                                if (english) "Connect GitHub in Settings to enable cloud rendering."
-                                else "ক্লাউড রেন্ডার চালু করতে Settings থেকে GitHub সংযুক্ত করো।",
-                                color = Color(0xFFB8C9DC), fontSize = 10.sp
-                            )
-                        }
+                        if (!githubConnected) Text(if (english) "Connect GitHub in Settings to enable cloud rendering."
+                            else "ক্লাউড রেন্ডার চালু করতে Settings থেকে GitHub সংযুক্ত করো।",
+                            color = Color(0xFFB7CADD), fontSize = 10.sp)
                         AnimatedVisibility(renderStatus != null) {
-                            Column(verticalArrangement = Arrangement.spacedBy(7.dp)) {
+                            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                                 Text(renderStatus.orEmpty(), color = Color.White, fontSize = 11.sp, lineHeight = 16.sp)
                                 if (rendering) {
                                     Row(verticalAlignment = Alignment.CenterVertically) {
-                                        LinearProgressIndicator(
-                                            progress = { progress / 100f },
-                                            modifier = Modifier.weight(1f).height(6.dp).clip(CircleShape),
-                                            color = NextCutPalette.Cyan,
-                                            trackColor = Color.White.copy(alpha = 0.16f)
-                                        )
-                                        Spacer(Modifier.width(9.dp))
-                                        Text("$progress%", color = NextCutPalette.Cyan, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                                        LinearProgressIndicator(progress = { progress / 100f },
+                                            modifier = Modifier.weight(1f).height(7.dp).clip(CircleShape),
+                                            color = NextCutPalette.Cyan, trackColor = Color.White.copy(alpha = 0.13f))
+                                        Spacer(Modifier.width(10.dp))
+                                        Text("$progress%", color = Color.White, fontWeight = FontWeight.Bold, fontSize = 12.sp)
                                     }
                                 }
-                                if (renderedFile != null) {
-                                    Text(
-                                        if (english) "Preview ready · Open the Render tab" else "প্রিভিউ প্রস্তুত · Render ট্যাবে দেখো",
-                                        color = Color(0xFF8FE4C1), fontSize = 10.sp
-                                    )
-                                }
                             }
                         }
                     }
                 }
             }
         }
-
         item {
-            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Column(Modifier.weight(1f)) {
-                        Text(
-                            if (english) "PROJECT FLOW" else "প্রজেক্টের ধাপ",
-                            color = MaterialTheme.colorScheme.onBackground,
-                            fontSize = 13.sp, fontWeight = FontWeight.ExtraBold, letterSpacing = 0.6.sp
-                        )
-                        Text(
-                            if (english) "From ZIP to a finished MP4" else "ZIP থেকে তৈরি MP4 পর্যন্ত",
-                            color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 10.sp
-                        )
-                    }
-                    Surface(shape = RoundedCornerShape(30.dp), color = NextCutPalette.Blue.copy(alpha = 0.12f)) {
-                        Text(
-                            if (renderedFile != null) (if (english) "COMPLETE" else "সম্পন্ন")
-                            else if (rendering) (if (english) "IN PROGRESS" else "চলছে")
-                            else if (validProject) (if (english) "READY TO RENDER" else "রেন্ডার প্রস্তুত")
-                            else (if (english) "READY" else "প্রস্তুত"),
-                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
-                            color = NextCutPalette.Blue, fontSize = 8.sp, fontWeight = FontWeight.ExtraBold
-                        )
-                    }
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                    Text(if (english) "PRODUCTION PIPELINE" else "ভিডিও তৈরির ধাপ",
+                        fontSize = 13.sp, fontWeight = FontWeight.ExtraBold, letterSpacing = 0.8.sp)
+                    Text(if (english) "A clear path from ZIP to MP4" else "ZIP থেকে সম্পূর্ণ MP4 পর্যন্ত",
+                        fontSize = 10.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
-                Surface(
-                    Modifier.fillMaxWidth(),
-                    shape = RoundedCornerShape(21.dp),
-                    color = MaterialTheme.colorScheme.surface,
-                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
-                ) {
-                    Column(Modifier.padding(13.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                        steps.forEachIndexed { index, step ->
-                            val complete = index < stage || (index == 0 && zipName != null && stage >= 0) ||
-                                (index == 1 && validProject) || (index == 3 && renderedFile != null)
-                            val active = index == stage
-                            Row(verticalAlignment = Alignment.CenterVertically) {
-                                Box(
-                                    Modifier.size(37.dp).clip(RoundedCornerShape(12.dp))
-                                        .background(
-                                            when {
-                                                complete -> NextCutPalette.Green.copy(alpha = 0.15f)
-                                                active -> NextCutPalette.Blue.copy(alpha = 0.16f)
-                                                else -> MaterialTheme.colorScheme.surfaceVariant
-                                            }
-                                        ),
-                                    contentAlignment = Alignment.Center
-                                ) {
-                                    Icon(
-                                        if (complete) Icons.Rounded.Check else step.first,
-                                        null,
-                                        tint = if (complete) NextCutPalette.Green else if (active) NextCutPalette.Blue else MaterialTheme.colorScheme.onSurfaceVariant,
-                                        modifier = Modifier.size(18.dp)
-                                    )
-                                }
-                                Spacer(Modifier.width(10.dp))
-                                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                                    Text(step.second, fontSize = 11.sp, fontWeight = FontWeight.Bold)
-                                    Text(step.third, fontSize = 9.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                                }
-                                if (complete) {
-                                    Text(if (english) "DONE" else "সম্পন্ন", color = NextCutPalette.Green, fontSize = 8.sp, fontWeight = FontWeight.Bold)
-                                } else if (active) {
-                                    Text(if (english) "ACTIVE" else "চলছে", color = NextCutPalette.Blue, fontSize = 8.sp, fontWeight = FontWeight.Bold)
-                                } else {
-                                    Text(if (english) "WAITING" else "অপেক্ষায়", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 8.sp)
-                                }
+                Surface(shape = RoundedCornerShape(30.dp), color = NextCutPalette.Cyan.copy(alpha = 0.12f)) {
+                    Text(if (renderedFile != null) (if (english) "COMPLETE" else "সম্পন্ন")
+                        else if (rendering) (if (english) "IN PROGRESS" else "চলছে")
+                        else if (validProject) (if (english) "READY TO RENDER" else "রেন্ডার প্রস্তুত")
+                        else (if (english) "READY" else "প্রস্তুত"),
+                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 7.dp),
+                        color = NextCutPalette.Cyan, fontSize = 8.sp, fontWeight = FontWeight.ExtraBold)
+                }
+            }
+            Surface(Modifier.fillMaxWidth(), shape = RoundedCornerShape(23.dp),
+                color = MaterialTheme.colorScheme.surface, border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)) {
+                Column(Modifier.padding(15.dp), verticalArrangement = Arrangement.spacedBy(13.dp)) {
+                    steps.forEachIndexed { index, step ->
+                        val complete = index < stage || (index == 0 && zipName != null && stage >= 0) ||
+                            (index == 1 && validProject) || (index == 3 && renderedFile != null)
+                        val active = index == stage
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Box(Modifier.size(39.dp).clip(RoundedCornerShape(13.dp)).background(
+                                when { complete -> NextCutPalette.Green.copy(alpha = 0.15f)
+                                    active -> NextCutPalette.Cyan.copy(alpha = 0.16f)
+                                    else -> MaterialTheme.colorScheme.surfaceVariant }),
+                                contentAlignment = Alignment.Center) {
+                                Icon(if (complete) Icons.Rounded.Check else step.first, null,
+                                    tint = if (complete) NextCutPalette.Green else if (active) NextCutPalette.Cyan
+                                    else MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(18.dp))
                             }
-                            if (index != steps.lastIndex) {
-                                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.65f))
+                            Spacer(Modifier.width(11.dp))
+                            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                                Text(step.second, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                                Text(step.third, fontSize = 10.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
                             }
+                            Text(if (complete) (if (english) "DONE" else "সম্পন্ন")
+                                else if (active) (if (english) "ACTIVE" else "চলছে")
+                                else (if (english) "WAITING" else "অপেক্ষায়"),
+                                color = if (complete) NextCutPalette.Green else if (active) NextCutPalette.Cyan
+                                else MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 8.sp, fontWeight = FontWeight.Bold)
                         }
+                        if (index != steps.lastIndex) HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.65f))
                     }
                 }
             }
         }
-
         item {
-            Surface(
-                Modifier.fillMaxWidth(),
-                shape = RoundedCornerShape(20.dp),
-                color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.52f),
-                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.65f))
-            ) {
-                Row(Modifier.padding(14.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Box(
-                        Modifier.size(40.dp).clip(RoundedCornerShape(13.dp))
-                            .background(NextCutPalette.Green.copy(alpha = 0.14f)),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Icon(Icons.Rounded.CloudDone, null, tint = NextCutPalette.Green, modifier = Modifier.size(21.dp))
+            Surface(Modifier.fillMaxWidth(), shape = RoundedCornerShape(21.dp),
+                color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f),
+                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)) {
+                Row(Modifier.padding(15.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Box(Modifier.size(42.dp).clip(RoundedCornerShape(14.dp)).background(NextCutPalette.Green.copy(alpha = 0.13f)),
+                        contentAlignment = Alignment.Center) {
+                        Icon(Icons.Rounded.CloudDone, null, tint = NextCutPalette.Green, modifier = Modifier.size(22.dp))
                     }
-                    Spacer(Modifier.width(11.dp))
+                    Spacer(Modifier.width(12.dp))
                     Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                        Text(
-                            if (english) "Background rendering" else "ব্যাকগ্রাউন্ডে রেন্ডার",
-                            fontWeight = FontWeight.Bold, fontSize = 12.sp
-                        )
-                        Text(
-                            if (english) "Upload and rendering keep running when you leave the app."
+                        Text(if (english) "Background rendering" else "ব্যাকগ্রাউন্ডে রেন্ডার",
+                            fontWeight = FontWeight.Bold, fontSize = 12.sp)
+                        Text(if (english) "Upload and rendering keep running when you leave the app."
                             else "অ্যাপ থেকে বের হলেও আপলোড ও রেন্ডার চলতে থাকবে।",
-                            fontSize = 10.sp, lineHeight = 15.sp,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
+                            fontSize = 10.sp, lineHeight = 15.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
                 }
             }
