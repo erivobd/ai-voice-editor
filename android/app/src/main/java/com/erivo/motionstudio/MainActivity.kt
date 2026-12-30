@@ -776,6 +776,10 @@ private fun validateZip(context: Context, uri: Uri): String {
                 }.firstOrNull().orEmpty()
             }
             val outputName = contract?.optString("output", "next-cut.mp4")?.takeIf { it.isNotBlank() } ?: "next-cut.mp4"
+            val durationInFrames = contract?.optInt("durationInFrames", 0) ?: 0
+            if (contract != null && contract.has("durationInFrames") && durationInFrames <= 0) {
+                return "Project config-এর durationInFrames অবশ্যই 1 বা তার বেশি হতে হবে।"
+            }
             if (entryPoint.isBlank() || compositionId.isBlank()) {
                 return "Remotion entry point বা Composition ID স্বয়ংক্রিয়ভাবে শনাক্ত করা যায়নি।"
             }
@@ -789,7 +793,8 @@ private fun validateZip(context: Context, uri: Uri): String {
                 return "Output filename অবশ্যই একটি সাধারণ MP4 ফাইলের নাম হতে হবে।"
             }
 
-            "ZIP পরীক্ষা সফল: ${count}টি ফাইল পাওয়া গেছে। Remotion dependency, entry point এবং Composition ID যাচাই হয়েছে."
+            "ZIP পরীক্ষা সফল: ${count}টি ফাইল পাওয়া গেছে। Remotion dependency, entry point এবং Composition ID যাচাই হয়েছে." +
+                if (durationInFrames > 0) " Duration: ${durationInFrames} frames." else ""
         }
     } catch (_: org.json.JSONException) {
         "Project-এর package.json অথবা next-cut.project.json সঠিক JSON নয়।"
