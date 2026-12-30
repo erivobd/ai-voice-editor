@@ -751,13 +751,9 @@ private fun validateZip(context: Context, uri: Uri): String {
             val packagePath = root + "package.json"
             val contractPath = root + "next-cut.project.json"
             if (packagePath !in names) return "প্রজেক্টের Root-এ package.json পাওয়া যায়নি।"
-            if (contractPath !in names) return "next-cut.project.json পাওয়া যায়নি। Gemini Builder Prompt দিয়ে ZIP তৈরি করো।"
 
             val packageText = zip.getInputStream(zip.getEntry(packagePath)).bufferedReader().use { it.readText().take(300_000) }
-            val contractText = zip.getInputStream(zip.getEntry(contractPath)).bufferedReader().use { it.readText().take(100_000) }
             val packageJson = org.json.JSONObject(packageText)
-            val contract = org.json.JSONObject(contractText)
-
             val dependencies = org.json.JSONObject().apply {
                 packageJson.optJSONObject("dependencies")?.let { source ->
                     source.keys().forEach { key -> put(key, source.opt(key)) }
@@ -766,16 +762,38 @@ private fun validateZip(context: Context, uri: Uri): String {
                     source.keys().forEach { key -> put(key, source.opt(key)) }
                 }
             }
-            if (!dependencies.has("remotion") || !dependencies.has("@remotion/cli")) {
-                return "package.json-এ remotion এবং @remotion/cli dependency দুটোই থাকতে হবে।"
+            val requiredDependencies = listOf("remotion", "@remotion/cli", "@remotion/bundler", "@remotion/renderer")
+            val missingDependencies = requiredDependencies.filterNot { dependencies.has(it) }
+            if (missingDependencies.isNotEmpty()) {
+                return "package.json-এ Remotion dependency নেই: ${missingDependencies.joinToString()}।"
             }
 
-            val entryPoint = contract.optString("entryPoint")
-            val compositionId = contract.optString("compositionId")
-            val outputName = contract.optString("output", "next-cut.mp4")
-            if (entryPoint.isBlank() || compositionId.isBlank()) {
-                return "Project config-এ entryPoint এবং compositionId দিতে হবে।"
-            }
+            val contract = if (contractPath in names) {
+                val contractText = zip.getInputStream(zip.getEntry(contractPath)).bufferedReader().use { it.readText().take(100_000) }
+                org.json.JSONObject(contractText)
+            } else null
+
+            val entryCandidates = listOf("src/index.ts", "src/index.tsx", "src/index.js", "index.ts", "index.tsx", "index.js")
+            val inferredEntry = entryCandidates.firstOrNull { root + it in names }
+                ?: return "next-cut.project.json নেই এবং Remotion Entry Point (src/index.ts) শনাক্ত করা যায়নি।"
+            val entryPoint = contract?.optString("entryPoint")?.takeIf { !it.isNullOrBlank() } ?: inferredEntry
+            val compositionPattern = Regex("""<Composition\\b[\\s\\S]{0,1200}?\\bid\\s*=\\s*["']([^"']+)["']""")
+            val inferredComposition = if (contract == null || contract.optString("compositionId").isBlank()) {
+                val sourcePaths = names.filter { it.endsWith(".tsx", true) || it.endsWith(".ts", true) || it.endsWith(".jsx", true) || it.endsWith(".js", true) }
+                    .sortedBy { if (it.substringAfterLast('/').startsWith("Root.", true)) 0 else 1 }
+                var scannedBytes = 0L
+                sourcePaths.asSequence().mapNotNull { sourcePath ->
+                    val sourceEntry = zip.getEntry(sourcePath) ?: return@mapNotNull null
+                    if (sourceEntry.size > 1024L * 1024L || scannedBytes + sourceEntry.size.coerceAtLeast(0L) > 10L * 1024L * 1024L) return@mapNotNull null
+                    val sourceText = zip.getInputStream(sourceEntry).bufferedReader().use { it.readText().take(1024 * 1024) }
+                    scannedBytes += sourceText.length
+                    compositionPattern.find(sourceText)?.groupValues?.getOrNull(1)?.trim()?.takeIf { it.isNotBlank() }
+                }.firstOrNull()
+            } else null
+            val compositionId = contract?.optString("compositionId")?.takeIf { it.isNotBlank() }
+                ?: inferredComposition
+                ?: return "next-cut.project.json নেই এবং Remotion Composition ID শনাক্ত করা যায়নি।"
+            val outputName = contract?.optString("output")?.takeIf { it.isNotBlank() } ?: "next-cut.mp4"
             val safeEntry = entryPoint.replace('\\', '/')
             if (safeEntry.startsWith("/") || safeEntry.split('/').any { it == ".." } ||
                 root + safeEntry !in names) {
