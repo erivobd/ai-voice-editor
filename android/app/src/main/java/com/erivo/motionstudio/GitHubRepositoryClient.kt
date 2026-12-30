@@ -193,8 +193,11 @@ object GitHubRepositoryClient {
             if (d != null) for (key in d.keys()) put(key, d.get(key))
             if (dev != null) for (key in dev.keys()) put(key, dev.get(key))
         }
-        if (!deps.has("remotion") || !deps.has("@remotion/cli") || !deps.has("@remotion/bundler") || !deps.has("@remotion/renderer")) {
-            error("package.json must include Remotion CLI, bundler, and renderer dependencies.")
+        // The cloud workflow injects @remotion/bundler and @remotion/renderer
+        // at the exact remotion version. Uploaded projects only need to declare
+        // the Remotion runtime and CLI; this accepts standard generated ZIPs.
+        if (!deps.has("remotion") || !deps.has("@remotion/cli")) {
+            error("package.json must include both remotion and @remotion/cli.")
         }
         return JSONObject()
             .put("schemaVersion", 1)
