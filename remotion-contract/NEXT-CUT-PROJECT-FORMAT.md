@@ -2,10 +2,12 @@
 
 A ZIP submitted to the Remotion render workflow must contain one project root with:
 
-- `package.json` including `remotion` and `@remotion/cli` dependencies
+- `package.json` including `remotion`, `@remotion/cli`, `@remotion/bundler`, and `@remotion/renderer`
 - a lock file (`package-lock.json` recommended)
 - the Remotion entry point and all imported source/media files
-- `next-cut.project.json`
+- `next-cut.project.json` (recommended, but optional)
+
+If `next-cut.project.json` is absent, Next Cut automatically detects a standard entry point (`src/index.ts`, `src/index.tsx`, `src/index.js`, or the equivalent at the project root) and reads the first registered `<Composition id="…">` from the TypeScript/JavaScript source. The project is rejected if either value cannot be identified safely.
 
 Example contract:
 
