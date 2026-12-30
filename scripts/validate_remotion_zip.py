@@ -58,11 +58,34 @@ def main():
         package = json.loads((project / "package.json").read_text(encoding="utf-8"))
     except Exception as exc:
         fail(f"Invalid package.json: {exc}")
-    deps = {**package.get("dependencies", {}), **package.get("devDependencies", {})}
-    required = ("remotion", "@remotion/cli", "@remotion/bundler", "@remotion/renderer")
-    missing = [name for name in required if name not in deps]
-    if missing:
-        fail("package.json must include Remotion CLI, bundler, and renderer dependencies. Missing: " + ", ".join(missing))
+    dependencies = package.setdefault("dependencies", {})
+    dev_dependencies = package.setdefault("devDependencies", {})
+    if not isinstance(dependencies, dict) or not isinstance(dev_dependencies, dict):
+        fail("package.json dependencies and devDependencies must be JSON objects.")
+    deps = {**dependencies, **dev_dependencies}
+    if "remotion" not in deps or "@remotion/cli" not in deps:
+        fail("package.json must include both remotion and @remotion/cli.")
+    # Next Cut owns the cloud renderer toolchain. Gemini/Remotion ZIPs commonly
+    # declare only remotion + @remotion/cli, so add matching packages instead
+    # of rejecting otherwise valid projects.
+    remotion_version = str(deps["remotion"]).strip()
+    if not remotion_version:
+        fail("package.json has an empty remotion version.")
+    injected = False
+    for name in ("@remotion/bundler", "@remotion/renderer"):
+        if name not in deps:
+            dependencies[name] = remotion_version
+            injected = True
+    if injected:
+        (project / "package.json").write_text(
+            json.dumps(package, ensure_ascii=False, indent=2) + "\\n", encoding="utf-8"
+        )
+        # A pre-existing lockfile no longer describes package.json. Force npm
+        # install to regenerate it rather than letting npm ci fail.
+        lock_path = project / "package-lock.json"
+        if lock_path.exists():
+            lock_path.unlink()
+        print("Added matching @remotion/bundler and @remotion/renderer cloud dependencies.")
 
     config_path = project / "next-cut.project.json"
     if config_path.is_file():
