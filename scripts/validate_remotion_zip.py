@@ -81,7 +81,7 @@ def main():
         if not entry:
             fail("No next-cut.project.json was supplied and no standard Remotion entry point was found.")
         import re
-        composition_pattern = re.compile(r'<Composition\\b[\\s\\S]{0,1200}?\\bid\\s*=\\s*["\\']([^"\\']+)["\\']')
+        composition_pattern = re.compile(r'<Composition\b[\s\S]{0,1200}?\bid\s*=\s*["\']([^"\']+)["\']')
         comp = None
         scanned_bytes = 0
         source_files = sorted(
@@ -105,7 +105,7 @@ def main():
             fail("No next-cut.project.json was supplied and no Composition ID could be detected in the Remotion source.")
         output_name = "next-cut.mp4"
         contract = {"entryPoint": entry, "compositionId": comp, "output": output_name}
-        config_path.write_text(json.dumps(contract, indent=2) + "\\n", encoding="utf-8")
+        config_path.write_text(json.dumps(contract, indent=2) + "\n", encoding="utf-8")
         print("No next-cut.project.json found; generated one from the detected entry point and Composition ID.")
 
     if not isinstance(entry, str) or not isinstance(comp, str) or not entry or not comp:
