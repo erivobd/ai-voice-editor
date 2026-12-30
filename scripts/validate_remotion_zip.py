@@ -78,7 +78,7 @@ def main():
             dependencies[name] = "4.0.280"
             changed = True
             continue
-        match = re.search(r"(\\d+)\\.(\\d+)\\.(\\d+)", str(current))
+        match = re.search(r"(\d+)\.(\d+)\.(\d+)", str(current))
         if not match:
             fail(f"Cannot determine a compatible Remotion version for {name}: {current}")
         version = tuple(int(part) for part in match.groups())
@@ -90,7 +90,7 @@ def main():
             changed = True
     if changed:
         (project / "package.json").write_text(
-            json.dumps(package, ensure_ascii=False, indent=2) + "\\n", encoding="utf-8"
+            json.dumps(package, ensure_ascii=False, indent=2) + "\n", encoding="utf-8"
         )
         # package-lock.json must be regenerated after dependency normalization.
         lock_path = project / "package-lock.json"
