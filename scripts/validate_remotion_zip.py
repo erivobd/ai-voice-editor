@@ -46,32 +46,73 @@ def main():
     except (zipfile.BadZipFile, OSError, RuntimeError) as exc:
         fail(f"Cannot read project ZIP: {exc}")
 
-    # Locate the project root without guessing based on arbitrary filenames.
+    # Locate the project root. A single enclosing folder is accepted.
     candidates = [output]
     children = [p for p in output.iterdir() if p.is_dir()]
     if len(children) == 1 and not (output / "package.json").exists():
         candidates.append(children[0])
-    project = next((p for p in candidates if (p / "package.json").is_file() and (p / "next-cut.project.json").is_file()), None)
+    project = next((p for p in candidates if (p / "package.json").is_file()), None)
     if project is None:
-        fail("ZIP must contain package.json and next-cut.project.json at its project root.")
+        fail("ZIP must contain package.json at its project root.")
     try:
         package = json.loads((project / "package.json").read_text(encoding="utf-8"))
-        contract = json.loads((project / "next-cut.project.json").read_text(encoding="utf-8"))
     except Exception as exc:
-        fail(f"Invalid project JSON: {exc}")
+        fail(f"Invalid package.json: {exc}")
     deps = {**package.get("dependencies", {}), **package.get("devDependencies", {})}
     required = ("remotion", "@remotion/cli", "@remotion/bundler", "@remotion/renderer")
     missing = [name for name in required if name not in deps]
     if missing:
         fail("package.json must include Remotion CLI, bundler, and renderer dependencies. Missing: " + ", ".join(missing))
-    entry = contract.get("entryPoint")
-    comp = contract.get("compositionId")
+
+    config_path = project / "next-cut.project.json"
+    if config_path.is_file():
+        try:
+            contract = json.loads(config_path.read_text(encoding="utf-8"))
+        except Exception as exc:
+            fail(f"Invalid next-cut.project.json: {exc}")
+        entry = contract.get("entryPoint")
+        comp = contract.get("compositionId")
+        output_name = contract.get("output", "next-cut.mp4")
+    else:
+        # Gemini-produced Remotion ZIPs often omit the app-specific manifest.
+        # Infer the standard entry point and the first registered Composition ID.
+        entry_candidates = ("src/index.ts", "src/index.tsx", "src/index.js", "index.ts", "index.tsx", "index.js")
+        entry = next((candidate for candidate in entry_candidates if (project / candidate).is_file()), None)
+        if not entry:
+            fail("No next-cut.project.json was supplied and no standard Remotion entry point was found.")
+        import re
+        composition_pattern = re.compile(r'<Composition\\b[\\s\\S]{0,1200}?\\bid\\s*=\\s*["\\']([^"\\']+)["\\']')
+        comp = None
+        scanned_bytes = 0
+        source_files = sorted(
+            (p for p in project.rglob("*") if p.is_file() and p.suffix.lower() in (".tsx", ".ts", ".jsx", ".js")),
+            key=lambda p: (0 if p.name.lower().startswith("root.") else 1, str(p))
+        )
+        for source in source_files[:1000]:
+            try:
+                size = source.stat().st_size
+                if size > 1024 * 1024 or scanned_bytes + size > 10 * 1024 * 1024:
+                    continue
+                content = source.read_text(encoding="utf-8", errors="replace")
+                scanned_bytes += size
+                match = composition_pattern.search(content)
+                if match:
+                    comp = match.group(1).strip()
+                    break
+            except OSError:
+                continue
+        if not comp:
+            fail("No next-cut.project.json was supplied and no Composition ID could be detected in the Remotion source.")
+        output_name = "next-cut.mp4"
+        contract = {"entryPoint": entry, "compositionId": comp, "output": output_name}
+        config_path.write_text(json.dumps(contract, indent=2) + "\\n", encoding="utf-8")
+        print("No next-cut.project.json found; generated one from the detected entry point and Composition ID.")
+
     if not isinstance(entry, str) or not isinstance(comp, str) or not entry or not comp:
         fail("next-cut.project.json needs string entryPoint and compositionId values.")
     entry_path = (project / entry).resolve()
     if project.resolve() not in entry_path.parents or not entry_path.is_file():
         fail("Configured entryPoint does not exist inside the project.")
-    output_name = contract.get("output", "next-cut.mp4")
     if not isinstance(output_name, str) or pathlib.PurePosixPath(output_name).name != output_name or not output_name.lower().endswith(".mp4"):
         fail("Output must be a simple MP4 filename.")
     with open(os.environ.get("NEXTCUT_PROJECT_INFO", "/tmp/nextcut-project-info"), "w", encoding="utf-8") as f:
