@@ -65,27 +65,38 @@ def main():
     deps = {**dependencies, **dev_dependencies}
     if "remotion" not in deps or "@remotion/cli" not in deps:
         fail("package.json must include both remotion and @remotion/cli.")
-    # Next Cut owns the cloud renderer toolchain. Gemini/Remotion ZIPs commonly
-    # declare only remotion + @remotion/cli, so add matching packages instead
-    # of rejecting otherwise valid projects.
-    remotion_version = str(deps["remotion"]).strip()
-    if not remotion_version:
-        fail("package.json has an empty remotion version.")
-    injected = False
-    for name in ("@remotion/bundler", "@remotion/renderer"):
-        if name not in deps:
-            dependencies[name] = remotion_version
-            injected = True
-    if injected:
+
+    # The five-runner mux uses combineChunks(), available from Remotion 4.0.279.
+    # Normalize the four core packages to a compatible patch release when an
+    # uploaded ZIP was generated with an older Remotion version.
+    import re
+    minimum = (4, 0, 279)
+    changed = False
+    for name in ("remotion", "@remotion/cli", "@remotion/bundler", "@remotion/renderer"):
+        current = deps.get(name)
+        if current is None:
+            dependencies[name] = "4.0.280"
+            changed = True
+            continue
+        match = re.search(r"(\\d+)\\.(\\d+)\\.(\\d+)", str(current))
+        if not match:
+            fail(f"Cannot determine a compatible Remotion version for {name}: {current}")
+        version = tuple(int(part) for part in match.groups())
+        if version < minimum:
+            if name in dependencies:
+                dependencies[name] = "4.0.280"
+            else:
+                dev_dependencies[name] = "4.0.280"
+            changed = True
+    if changed:
         (project / "package.json").write_text(
-            json.dumps(package, ensure_ascii=False, indent=2) + "\n", encoding="utf-8"
+            json.dumps(package, ensure_ascii=False, indent=2) + "\\n", encoding="utf-8"
         )
-        # A pre-existing lockfile no longer describes package.json. Force npm
-        # install to regenerate it rather than letting npm ci fail.
+        # package-lock.json must be regenerated after dependency normalization.
         lock_path = project / "package-lock.json"
         if lock_path.exists():
             lock_path.unlink()
-        print("Added matching @remotion/bundler and @remotion/renderer cloud dependencies.")
+        print("Normalized Remotion core packages to v4.0.280 for five-runner rendering.")
 
     config_path = project / "next-cut.project.json"
     if config_path.is_file():
