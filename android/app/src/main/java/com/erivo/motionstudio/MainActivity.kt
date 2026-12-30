@@ -764,9 +764,9 @@ private fun validateZip(context: Context, uri: Uri): String {
             val entryPoint = contract?.optString("entryPoint").orEmpty()
                 .ifBlank { entryCandidates.firstOrNull { root + it in names }.orEmpty() }
             val compositionId = contract?.optString("compositionId").orEmpty().ifBlank {
-                val compositionPattern = Regex("""(?s)<Composition\\b[^>]*\\bid\\s*=\\s*["']([^"']+)["']""")
+                val compositionPattern = Regex("""(?s)<Composition\b[^>]*\bid\s*=\s*["']([^"']+)["']""")
                 val sourceFiles = names.filter {
-                    it.startsWith(root) && it.substringAfterLast('/').matches(Regex(""".+\\.(tsx|ts|jsx|js)$""")) &&
+                    it.startsWith(root) && it.substringAfterLast('/').matches(Regex(""".+\.(tsx|ts|jsx|js)$""")) &&
                         (it.contains("/src/") || it.startsWith(root + "src/") || it.substringAfter(root).count { ch -> ch == '/' } <= 1)
                 }.sortedBy { if (it.endsWith("/Root.tsx") || it.endsWith("/Root.jsx") || it.endsWith("/Root.ts") || it.endsWith("/Root.js")) 0 else 1 }
                 sourceFiles.asSequence().mapNotNull { path ->
@@ -779,13 +779,13 @@ private fun validateZip(context: Context, uri: Uri): String {
             if (entryPoint.isBlank() || compositionId.isBlank()) {
                 return "Remotion entry point বা Composition ID স্বয়ংক্রিয়ভাবে শনাক্ত করা যায়নি।"
             }
-            val safeEntry = entryPoint.replace('\\\\', '/')
+            val safeEntry = entryPoint.replace('\\', '/')
             if (safeEntry.startsWith("/") || safeEntry.split('/').any { it == ".." } ||
                 root + safeEntry !in names) {
                 return "Project config-এর entryPoint ফাইলটি ZIP-এর মধ্যে পাওয়া যায়নি।"
             }
             if (!outputName.endsWith(".mp4", ignoreCase = true) ||
-                outputName.contains('/') || outputName.contains('\\\\') || outputName == "." || outputName == "..") {
+                outputName.contains('/') || outputName.contains('\\') || outputName == "." || outputName == "..") {
                 return "Output filename অবশ্যই একটি সাধারণ MP4 ফাইলের নাম হতে হবে।"
             }
 
