@@ -101,6 +101,11 @@ async function publishChunkProgress(index, progress, message) {
             updatedAt: new Date().toISOString(),
             completedChunks: values.filter((value) => value >= 1).length,
             totalChunks: CHUNK_COUNT,
+            runners: values.map((value, index) => ({
+              runner: index + 1,
+              progress: Math.round(Math.max(0, Math.min(1, value)) * 100),
+              status: value >= 1 ? "completed" : value > 0 ? "running" : "queued",
+            })),
           })).toString("base64"),
           branch: "main",
           ...(sha ? { sha } : {}),

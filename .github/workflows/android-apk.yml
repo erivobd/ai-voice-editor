@@ -1,8 +1,14 @@
 name: Build Next Cut Android APK
 
+# APK releases are built only from the approved black-and-lime UI branch, never temporary render-source branches.
+# Maven Central mirror configured in settings.gradle.kts to avoid transient 429 rate limits.
+
 on:
   workflow_dispatch:
   push:
+    # Never build/publish an APK from temporary render-source branches.
+    branches:
+      - fix/rewire-ui-streaming-integration
     paths:
       - 'android/**'
       - '*.gradle.kts'
@@ -12,8 +18,13 @@ on:
 permissions:
   contents: write
 
+concurrency:
+  group: nextcut-android-apk-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
   build:
+    if: github.ref == 'refs/heads/fix/rewire-ui-streaming-integration'
     runs-on: ubuntu-latest
     steps:
       - name: Checkout

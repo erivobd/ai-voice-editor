@@ -1,6 +1,8 @@
 name: Next Cut Five-Runner Distributed Render
 on:
   push:
+    branches:
+      - main
     paths:
       - ".nextcut/jobs/**/prepare.json"
 permissions:
@@ -17,6 +19,7 @@ jobs:
     outputs:
       job_dir: ${{ steps.job.outputs.dir }}
       deps_key: ${{ steps.deps.outputs.key }}
+      max_parallel: ${{ steps.parallel.outputs.max_parallel }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -94,27 +97,42 @@ jobs:
             echo "::error::Timed out waiting for the phone to finish uploading the project ZIP."
             exit 1
           fi
-      - name: Reassemble and verify ZIP
+      - name: Read requested parallel runner count
+        id: parallel
         env:
           JOB_DIR: ${{ steps.job.outputs.dir }}
-          MANIFEST: ${{ steps.job.outputs.manifest }}
+        run: |
+          set -euo pipefail
+          VALUE="$(python3 -c 'import json,os,pathlib; m=json.loads((pathlib.Path(os.environ["JOB_DIR"])/"job.json").read_text()); print(max(1,min(5,int(m.get("maxParallel",5)))))')"
+          echo "max_parallel=$VALUE" >> "$GITHUB_OUTPUT"
+          echo "Using $VALUE parallel render runner(s)."
+      - name: Reassemble or download and verify ZIP
+        env:
+          JOB_DIR: ${{ steps.job.outputs.dir }}
+          GH_TOKEN: ${{ github.token }}
+          GH_REPOSITORY: ${{ github.repository }}
         run: |
           python3 - <<'PY'
-          import hashlib,json,os,pathlib
+          import hashlib,json,os,pathlib,subprocess,urllib.request
           d=pathlib.Path(os.environ["JOB_DIR"])
-          m=json.loads(pathlib.Path(os.environ["MANIFEST"]).read_text())
-          n=int(m["chunkCount"])
-          if n<1 or n>120: raise SystemExit("Invalid ZIP chunk count")
+          m=json.loads((d/"job.json").read_text())
           out=pathlib.Path("/tmp/next-cut-project.zip")
-          h=hashlib.sha256()
-          with out.open("wb") as w:
-            for i in range(n):
-              p=d/f"chunk-{i:03d}.part"
-              if not p.is_file(): raise SystemExit(f"Missing ZIP chunk {i}")
-              b=p.read_bytes()
-              if w.tell()+len(b)>500*1024*1024: raise SystemExit("ZIP exceeds 500 MB")
-              h.update(b); w.write(b)
-          if h.hexdigest()!=m["sha256"]: raise SystemExit("ZIP SHA-256 mismatch")
+          if m.get("uploadMode")=="release_asset":
+            url=m.get("sourceAssetUrl","")
+            if not url.startswith("https://github.com/"):
+              raise SystemExit("Invalid source asset URL")
+            subprocess.run(["curl","--fail","--location","--silent","--show-error","--retry","3","--retry-all-errors","-H","Authorization: Bearer "+os.environ["GH_TOKEN"],url,"-o",str(out)],check=True,timeout=900)
+          else:
+            n=int(m["chunkCount"])
+            if n<1 or n>64: raise SystemExit("Invalid ZIP chunk count")
+            with out.open("wb") as w:
+              for i in range(n):
+                p=d/f"chunk-{i:03d}.part"
+                if not p.is_file(): raise SystemExit(f"Missing ZIP chunk {i}")
+                w.write(p.read_bytes())
+          if out.stat().st_size>500*1024*1024: raise SystemExit("ZIP exceeds 500 MB")
+          h=hashlib.sha256(out.read_bytes()).hexdigest()
+          if h!=m["sha256"]: raise SystemExit("ZIP SHA-256 mismatch")
           print("Source ZIP verified")
           PY
       - name: Validate project
@@ -132,7 +150,7 @@ jobs:
     timeout-minutes: 180
     strategy:
       fail-fast: false
-      max-parallel: 5
+      max-parallel: ${{ needs.prepare.outputs.max_parallel }}
       matrix:
         chunk: [0, 1, 2, 3, 4]
     steps:
@@ -253,6 +271,14 @@ jobs:
           node .nextcut-distributed-render.mjs combine
           rm -f .nextcut-distributed-render.mjs
           test -s "$GITHUB_WORKSPACE/$OUT"
+      - name: Create YouTube-style preview thumbnail
+        if: steps.combine.outcome == 'success'
+        continue-on-error: true
+        run: |
+          set -euo pipefail
+          PROJECT_ROOT="$(python3 -c 'import json;print(json.load(open("/tmp/next-cut-project-info"))["projectRoot"])')"
+          OUT="$(python3 -c 'import json;print(json.load(open("/tmp/next-cut-project-info"))["output"])')"
+          ffmpeg -y -ss 1 -i "$GITHUB_WORKSPACE/$OUT" -frames:v 1 -vf "scale=640:-2" "$GITHUB_WORKSPACE/documentary-preview.jpg"
       - name: Publish final MP4 as Release asset
         id: release
         if: steps.combine.outcome == 'success'
@@ -261,7 +287,9 @@ jobs:
           tag_name: render-${{ github.run_number }}
           name: Next Cut Render #${{ github.run_number }}
           body: "Rendered with five parallel frame runners."
-          files: ${{ github.workspace }}/*.mp4
+          files: |
+            ${{ github.workspace }}/*.mp4
+            ${{ github.workspace }}/documentary-preview.jpg
           prerelease: true
           draft: false
           fail_on_unmatched_files: true
