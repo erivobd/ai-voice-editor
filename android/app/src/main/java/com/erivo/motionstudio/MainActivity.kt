@@ -777,7 +777,7 @@ private fun validateZip(context: Context, uri: Uri): String {
             val inferredEntry = entryCandidates.firstOrNull { root + it in names }
                 ?: return "next-cut.project.json নেই এবং Remotion Entry Point (src/index.ts) শনাক্ত করা যায়নি।"
             val entryPoint = contract?.optString("entryPoint")?.takeIf { !it.isNullOrBlank() } ?: inferredEntry
-            val compositionPattern = Regex("""<Composition\\b[\\s\\S]{0,1200}?\\bid\\s*=\\s*["']([^"']+)["']""")
+            val compositionPattern = Regex("""<Composition\b[\s\S]{0,1200}?\bid\s*=\s*["']([^"']+)["']""")
             val inferredComposition = if (contract == null || contract.optString("compositionId").isBlank()) {
                 val sourcePaths = names.filter { it.endsWith(".tsx", true) || it.endsWith(".ts", true) || it.endsWith(".jsx", true) || it.endsWith(".js", true) }
                     .sortedBy { if (it.substringAfterLast('/').startsWith("Root.", true)) 0 else 1 }
