@@ -737,12 +737,13 @@ private fun validateZip(context: Context, uri: Uri): String {
             val packagePath = root + "package.json"
             val contractPath = root + "next-cut.project.json"
             if (packagePath !in names) return "প্রজেক্টের Root-এ package.json পাওয়া যায়নি।"
-            if (contractPath !in names) return "next-cut.project.json পাওয়া যায়নি। Gemini Builder Prompt দিয়ে ZIP তৈরি করো।"
 
             val packageText = zip.getInputStream(zip.getEntry(packagePath)).bufferedReader().use { it.readText().take(300_000) }
-            val contractText = zip.getInputStream(zip.getEntry(contractPath)).bufferedReader().use { it.readText().take(100_000) }
             val packageJson = org.json.JSONObject(packageText)
-            val contract = org.json.JSONObject(contractText)
+            val contract = if (contractPath in names) {
+                val contractText = zip.getInputStream(zip.getEntry(contractPath)).bufferedReader().use { it.readText().take(100_000) }
+                org.json.JSONObject(contractText)
+            } else null
 
             val dependencies = org.json.JSONObject().apply {
                 packageJson.optJSONObject("dependencies")?.let { source ->
@@ -756,23 +757,39 @@ private fun validateZip(context: Context, uri: Uri): String {
                 return "package.json-এ remotion এবং @remotion/cli dependency দুটোই থাকতে হবে।"
             }
 
-            val entryPoint = contract.optString("entryPoint")
-            val compositionId = contract.optString("compositionId")
-            val outputName = contract.optString("output", "next-cut.mp4")
-            if (entryPoint.isBlank() || compositionId.isBlank()) {
-                return "Project config-এ entryPoint এবং compositionId দিতে হবে।"
+            val entryCandidates = listOf(
+                "src/index.ts", "src/index.tsx", "src/index.js", "src/index.jsx",
+                "index.ts", "index.tsx", "index.js", "index.jsx"
+            )
+            val entryPoint = contract?.optString("entryPoint").orEmpty()
+                .ifBlank { entryCandidates.firstOrNull { root + it in names }.orEmpty() }
+            val compositionId = contract?.optString("compositionId").orEmpty().ifBlank {
+                val compositionPattern = Regex("""(?s)<Composition\\b[^>]*\\bid\\s*=\\s*["']([^"']+)["']""")
+                val sourceFiles = names.filter {
+                    it.startsWith(root) && it.substringAfterLast('/').matches(Regex(""".+\\.(tsx|ts|jsx|js)$""")) &&
+                        (it.contains("/src/") || it.startsWith(root + "src/") || it.substringAfter(root).count { ch -> ch == '/' } <= 1)
+                }.sortedBy { if (it.endsWith("/Root.tsx") || it.endsWith("/Root.jsx") || it.endsWith("/Root.ts") || it.endsWith("/Root.js")) 0 else 1 }
+                sourceFiles.asSequence().mapNotNull { path ->
+                    runCatching {
+                        zip.getInputStream(zip.getEntry(path)).bufferedReader().use { it.readText().take(500_000) }
+                    }.getOrNull()?.let { compositionPattern.find(it)?.groupValues?.getOrNull(1) }
+                }.firstOrNull().orEmpty()
             }
-            val safeEntry = entryPoint.replace('\\', '/')
+            val outputName = contract?.optString("output", "next-cut.mp4")?.takeIf { it.isNotBlank() } ?: "next-cut.mp4"
+            if (entryPoint.isBlank() || compositionId.isBlank()) {
+                return "Remotion entry point বা Composition ID স্বয়ংক্রিয়ভাবে শনাক্ত করা যায়নি।"
+            }
+            val safeEntry = entryPoint.replace('\\\\', '/')
             if (safeEntry.startsWith("/") || safeEntry.split('/').any { it == ".." } ||
                 root + safeEntry !in names) {
                 return "Project config-এর entryPoint ফাইলটি ZIP-এর মধ্যে পাওয়া যায়নি।"
             }
             if (!outputName.endsWith(".mp4", ignoreCase = true) ||
-                outputName.contains('/') || outputName.contains('\\') || outputName == "." || outputName == "..") {
+                outputName.contains('/') || outputName.contains('\\\\') || outputName == "." || outputName == "..") {
                 return "Output filename অবশ্যই একটি সাধারণ MP4 ফাইলের নাম হতে হবে।"
             }
 
-            "ZIP পরীক্ষা সফল: ${count}টি ফাইল পাওয়া গেছে। Remotion config, dependency এবং entry point যাচাই হয়েছে।"
+            "ZIP পরীক্ষা সফল: ${count}টি ফাইল পাওয়া গেছে। Remotion dependency, entry point এবং Composition ID যাচাই হয়েছে."
         }
     } catch (_: org.json.JSONException) {
         "Project-এর package.json অথবা next-cut.project.json সঠিক JSON নয়।"
