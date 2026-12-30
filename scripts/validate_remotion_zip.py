@@ -78,7 +78,7 @@ def main():
             injected = True
     if injected:
         (project / "package.json").write_text(
-            json.dumps(package, ensure_ascii=False, indent=2) + "\\n", encoding="utf-8"
+            json.dumps(package, ensure_ascii=False, indent=2) + "\n", encoding="utf-8"
         )
         # A pre-existing lockfile no longer describes package.json. Force npm
         # install to regenerate it rather than letting npm ci fail.
